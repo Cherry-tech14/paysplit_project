@@ -1,0 +1,28 @@
+<!doctype html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#193f35">
+  <title>Identity verification · PaySplit</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/dashboard.js"></script>
+</head>
+<body data-page="kyc" data-private>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
+    <main id="main">
+      <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
+      <h1>Identity verification</h1>
+      <p id="feedback" role="status" aria-live="polite"></p>
+      <section class="card narrow"><h2 id="kyc-state">Verification status</h2><p id="kyc-description"></p>
+        <form method="post" id="kyc-form" hidden>
+          <label class="checkbox"><input type="checkbox" required> I consent to this identity check.</label>
+          <button disabled id="verify">Start verification</button>
+        </form>
+        <button class="secondary" id="refresh-kyc">Refresh status</button>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

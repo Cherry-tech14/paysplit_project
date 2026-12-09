@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#193f35">
+  <title>Beneficiaries · PaySplit</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/dashboard.js"></script>
+</head>
+<body data-page="beneficiaries" data-private>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
+    <main id="main">
+      <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
+      <h1>Beneficiaries</h1>
+      <p id="feedback" role="status" aria-live="polite"></p>
+      <div class="columns">
+        <section class="card"><h2>Saved beneficiaries</h2><ul id="beneficiary-list" class="rows"></ul></section>
+        <section class="card"><h2>Add a beneficiary</h2>
+          <form method="post" id="beneficiary-form">
+            <label>Full name<input name="name" maxlength="80" autocomplete="off" required></label>
+            <label>Bank name<input name="bank" maxlength="80" required></label>
+            <label>Account number<input name="account" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" minlength="10" required></label>
+            <small>PaySplit keeps only the last four digits.</small><button disabled>Save beneficiary</button>
+          </form>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

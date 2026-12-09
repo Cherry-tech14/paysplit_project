@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#193f35">
+  <title>Sign in · PaySplit</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/auth.js"></script>
+</head>
+<body data-page="login">
+  <main class="auth-layout">
+    <section class="auth-panel">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">↗</span> PaySplit</a>
+      <div><h1>Plan your payday.</h1><p>Split one salary between the people you support, the bills you pay, and the savings you keep.</p></div>
+    </section>
+    <section class="auth-form" aria-labelledby="form-heading">
+      <h2 id="form-heading">Sign in to PaySplit</h2>
+      <form method="post" id="account-form">
+        
+        <label>Email address<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+        <label>Password<input type="password" name="password" autocomplete="current-password" minlength="10" maxlength="1024" required></label>
+        
+        <button disabled type="submit">Sign in</button>
+      </form>
+      <p id="feedback" role="status" aria-live="polite"></p>
+      <p>New to PaySplit? <a href="/pages/register.html">Create an account</a></p>
+    </section>
+  </main>
+</body>
+</html>

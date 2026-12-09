@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#193f35">
+  <title>Savings · PaySplit</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/dashboard.js"></script>
+</head>
+<body data-page="savings" data-private>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
+    <main id="main">
+      <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
+      <h1>Savings</h1>
+      <p id="feedback" role="status" aria-live="polite"></p>
+      <section class="card balance-card"><h2>Total allocated to savings</h2><strong class="amount" id="savings-total">—</strong></section>
+      <section class="card"><div class="section-head"><h2>Savings allocations</h2><a href="/pages/split-rules.html">Manage rules</a></div><div class="table-wrap"><table><caption>Completed savings allocations</caption><thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Status</th></tr></thead><tbody id="activities"></tbody></table></div></section>
+    </main>
+  </div>
+</body>
+</html>

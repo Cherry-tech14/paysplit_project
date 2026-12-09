@@ -1,0 +1,27 @@
+FIELDS = """
+    t.id, t.reference, t.split_id AS splitId, t.split_cycle AS cycle, t.type, t.description,
+    t.destination, t.amount, t.status, t.created_at AS createdAt, a.rule_type AS ruleType
+"""
+SOURCE = " FROM transactions t LEFT JOIN allocation_types a ON a.transaction_id = t.id "
+
+
+def history(db, uid):
+    rows = db.execute(
+        "SELECT " + FIELDS + SOURCE + "WHERE t.user_id = ? ORDER BY t.created_at DESC, t.rowid",
+        (uid,),
+    )
+    return [dict(row) for row in rows]
+
+
+def split_receipt(db, uid, split_id):
+    header = db.execute(
+        "SELECT " + FIELDS + SOURCE + "WHERE t.user_id = ? AND t.id = ? AND t.type = 'split'",
+        (uid, split_id),
+    ).fetchone()
+    if not header:
+        return None
+    rows = db.execute(
+        "SELECT " + FIELDS + SOURCE + "WHERE t.user_id = ? AND t.split_id = ? ORDER BY t.rowid",
+        (uid, split_id),
+    )
+    return {"split": dict(header), "allocations": [dict(row) for row in rows]}

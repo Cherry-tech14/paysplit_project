@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#193f35">
+  <title>Split rules · PaySplit</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/dashboard.js"></script>
+</head>
+<body data-page="split-rules" data-private>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
+    <main id="main">
+      <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
+      <h1>Split rules</h1>
+      <p id="feedback" role="status" aria-live="polite"></p>
+      <section class="card"><h2>Active rules</h2><ul id="rule-list" class="rows"></ul></section>
+      <div class="columns">
+        <section class="card"><h2>Add a rule</h2>
+          <form method="post" id="rule-form">
+            <label>Rule name<input name="name" maxlength="80" required></label>
+            <label>Type<select name="type"><option value="fixed">Fixed amount</option><option value="percent">Percentage of income</option><option value="savings">Savings</option></select></label>
+            <label><span id="value-label">Amount (NGN)</span><input name="value" type="number" min="0.01" step="0.01" required></label>
+            <label>Destination<input name="destination" list="destinations" maxlength="100" placeholder="Savings or beneficiary"><datalist id="destinations"></datalist></label>
+            <button disabled>Add rule</button>
+          </form>
+        </section>
+        <section class="card" id="run-split"><h2>Run a salary split</h2>
+          <p>Each pay cycle can run once. The remainder stays in your collection wallet.</p>
+          <p id="split-balance"></p><form method="post" id="split-form"><label>Amount (NGN)<input name="amount" type="number" min="0.01" step="0.01" required></label>
+            <label>Pay cycle reference<input name="cycle" maxlength="40" required></label>
+            <button disabled>Run split</button>
+          </form>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

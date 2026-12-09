@@ -1,0 +1,69 @@
+import sqlite3
+
+from backend.app.database import connect
+from backend.tests.support import ApiCase
+
+
+class AssessmentExampleTests(ApiCase):
+    def test_monthly_salary_matches_the_role_brief(self):
+        self.register()
+        self.post("/api/kyc/demo-verify", expected=200)
+        for name, kind, value in (
+            ("Support", "percent", 10), ("Mother", "fixed", 100_000),
+            ("Brother", "fixed", 50_000), ("Reserve", "savings", 200_000),
+        ):
+            self.post("/api/rules", {"name": name, "type": kind, "value": value, "destination": name})
+        self.post("/api/pay-in", {"amount": 600_000, "reference": "salary-01"})
+        request = {"amount": 600_000, "cycle": "month-01"}
+        result = self.post("/api/split", request)
+        self.assertEqual((result["distributed"], result["remaining"]), (410_000, 190_000))
+        self.post("/api/split", request, 409)
+        status, wallet = self.call("GET", "/api/wallets")
+        self.assertEqual(status, 200)
+        self.assertEqual(wallet, {"balance": 190_000, "savings": 200_000, "currency": "NGN"})
+        status, receipt = self.call("GET", "/api/receipts/" + result["splitId"])
+        self.assertEqual(status, 200)
+        self.assertEqual([entry["amount"] for entry in receipt["allocations"]],
+                         [-60_000, -100_000, -50_000, -200_000])
+
+
+class SplitTests(ApiCase):
+    def setUp(self):
+        super().setUp()
+        self.register()
+        self.post("/api/pay-in", {"amount": "100.05", "reference": "salary"})
+        self.cycle = {"amount": "100.05", "cycle": "pay-01"}
+
+    def test_percentage_rounding_savings_and_duplicate_cycle(self):
+        self.post("/api/split", self.cycle, 403)
+        self.post("/api/kyc/demo-verify", expected=200)
+        self.post("/api/rules", {"name": "Rent", "type": "percent", "value": 10})
+        rule = self.post("/api/rules", {"name": "Reserve", "type": "savings", "value": 12.34})
+        result = self.post("/api/split", self.cycle)
+        self.assertEqual(result["distributed"], 22.35)
+        self.assertEqual(result["remaining"], 77.70)
+        self.post("/api/split", self.cycle, 409)
+        self.call("DELETE", "/api/rules/" + rule["id"])
+        self.assertEqual(self.state()["wallet"], {"balance": 77.70, "savings": 12.34, "currency": "NGN"})
+        receipt = self.call("GET", "/api/receipts/" + result["splitId"])[1]
+        self.assertEqual([row["amount"] for row in receipt["allocations"]], [-10.01, -12.34])
+
+    def test_unfunded_excess_and_empty_rules_leave_balance_intact(self):
+        self.post("/api/kyc/demo-verify", expected=200)
+        self.post("/api/split", self.cycle, 400)
+        self.post("/api/rules", {"type": "fixed", "name": "Too much", "value": 150})
+        self.post("/api/split", self.cycle, 400)
+        self.post("/api/split", {**self.cycle, "amount": 200}, 400)
+        self.assertEqual(len(self.state()["transactions"]), 1)
+        self.assertEqual(self.state()["balance"], 100.05)
+
+    def test_failed_allocation_rolls_back_the_entire_split(self):
+        self.post("/api/kyc/demo-verify", expected=200)
+        self.post("/api/rules", {"type": "fixed", "name": "Bills", "value": 10})
+        with connect(self.settings.database) as db:
+            db.execute("""CREATE TRIGGER fail_allocation BEFORE INSERT ON allocation_types
+                          BEGIN SELECT RAISE(ABORT, 'test allocation failure'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.call("POST", "/api/split", self.cycle)
+        self.assertEqual(len(self.state()["transactions"]), 1)
+        self.assertEqual(self.state()["balance"], 100.05)

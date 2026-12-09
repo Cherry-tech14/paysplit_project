@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#193f35">
+  <title>Transactions · PaySplit</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/dashboard.js"></script>
+</head>
+<body data-page="transactions" data-private>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
+    <main id="main">
+      <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
+      <h1>Transactions</h1>
+      <p id="feedback" role="status" aria-live="polite"></p>
+      <section class="card">
+        <div class="section-head"><h2>Account ledger</h2><button id="print" class="secondary">Print statement</button></div>
+        <div class="table-wrap"><table><caption>Pay-ins, split debits, and their allocations</caption><thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Status</th></tr></thead><tbody id="activities"></tbody></table></div>
+      </section>
+      <section class="card" id="receipt" hidden><h2>Split receipt</h2><p id="receipt-detail"></p><ul class="rows" id="allocations"></ul><button id="email-receipt" hidden>Email receipt</button></section>
+    </main>
+  </div>
+</body>
+</html>

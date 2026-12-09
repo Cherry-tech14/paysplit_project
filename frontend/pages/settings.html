@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#193f35">
+  <title>Settings · PaySplit</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/dashboard.js"></script>
+</head>
+<body data-page="settings" data-private>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
+    <main id="main">
+      <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
+      <h1>Settings</h1>
+      <p id="feedback" role="status" aria-live="polite"></p>
+      <section class="card"><h2>Personal account</h2>
+        <dl><dt>Name</dt><dd id="profile-name">—</dd><dt>Email address</dt><dd id="profile-email">—</dd><dt>Account ID</dt><dd id="profile-id">—</dd><dt>Authentication</dt><dd id="auth-mode">—</dd></dl>
+        <button id="sign-out" class="secondary">Sign out</button>
+      </section>
+      <section class="card"><h2>Identity verification</h2><p id="kyc-summary"></p><a class="button secondary" href="/pages/kyc.html">View verification</a></section>
+    </main>
+  </div>
+</body>
+</html>

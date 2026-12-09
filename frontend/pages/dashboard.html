@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#193f35">
+  <title>Dashboard · PaySplit</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/dashboard.js"></script>
+</head>
+<body data-page="dashboard" data-private>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
+    <main id="main">
+      <div class="topbar">
+        <span id="wallet-mode"></span>
+        <a id="verification-link" href="/pages/kyc.html">Identity verification</a>
+      </div>
+      <h1>Dashboard</h1>
+      <p id="feedback" role="status" aria-live="polite"></p>
+      <p class="intro" id="greeting"></p>
+
+      <section class="stats" aria-label="Wallet balances">
+        <article class="card balance-card">
+          <h2>Collection balance</h2>
+          <strong class="amount" id="balance">—</strong>
+          <small>Available for your next split</small>
+        </article>
+        <article class="card">
+          <h2>Income received</h2>
+          <strong class="amount" id="income">—</strong>
+          <small>All pay-ins to date</small>
+        </article>
+        <article class="card">
+          <h2>Total allocated</h2>
+          <strong class="amount" id="distributed">—</strong>
+          <small>Includes savings</small>
+        </article>
+      </section>
+
+      <div class="columns">
+        <section class="card">
+          <h2>Fund your wallet</h2>
+          <p id="funding-mode"></p>
+          <form method="post" id="payin-form">
+            <label>Amount (NGN)<input name="amount" type="number" min="0.01" step="0.01" required></label>
+            <button disabled id="fund-button" type="submit">Simulate pay-in</button>
+          </form>
+          <form method="post" id="confirm-form" hidden>
+            <label>Checkout reference<input name="reference" maxlength="120" required></label>
+            <button disabled class="secondary">Confirm payment</button>
+          </form>
+        </section>
+        <section class="card">
+          <div class="section-head">
+            <h2>Split rules</h2>
+            <a id="manage-rules" href="/pages/split-rules.html">Manage</a>
+          </div>
+          <ul id="rule-list" class="rows"></ul>
+          <a class="button secondary" href="/pages/split-rules.html#run-split">Run a split</a>
+        </section>
+      </div>
+
+      <section class="card" aria-labelledby="chart-heading">
+        <div class="section-head">
+          <div>
+            <h2 id="chart-heading">Income and allocations</h2>
+            <small>Last six months · NGN</small>
+          </div>
+          <ul class="chart-legend" id="chart-legend" hidden>
+            <li>Income</li>
+            <li>Allocated</li>
+          </ul>
+        </div>
+        <div id="chart" class="chart" hidden></div>
+        <p id="chart-empty" class="empty-chart" hidden>No pay-ins or splits in this period.</p>
+      </section>
+      <section class="card" aria-labelledby="recent-heading">
+        <div class="section-head">
+          <h2 id="recent-heading">Recent activity</h2>
+          <a href="/pages/transactions.html">View all</a>
+        </div>
+        <div class="table-wrap">
+          <table aria-labelledby="recent-heading">
+            <thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Status</th></tr></thead>
+            <tbody id="activities"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
