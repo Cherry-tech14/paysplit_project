@@ -20,7 +20,7 @@ from .routes import ROUTES
 from .services.kyc_service import receive
 from .validation import AppError
 
-PUBLIC = {("POST", "/api/register"), ("POST", "/api/login")}
+PUBLIC = {("POST", "/api/register"), ("POST", "/api/login"), ("POST", "/api/resend-confirmation")}
 ASSETS = {
     "/": "index.html",
     "/pages/login.html": "index.html",
@@ -112,7 +112,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise AppError(413, "Request too large.")
             status, result = dispatch(self.server.settings, self.command, path, self.headers, self.rfile.read(length))
         except AppError as error:
-            status, result = error.status, {"error": str(error)}
+            status, result = error.status, error.payload()
         except sqlite3.OperationalError:
             logging.exception("Database operation failed")
             status, result = 503, {"error": "The database is temporarily unavailable."}

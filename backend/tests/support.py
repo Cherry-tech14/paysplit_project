@@ -22,7 +22,7 @@ class ApiCase(unittest.TestCase):
         try:
             return dispatch(self.settings, method, path, headers, json.dumps(data or {}).encode())
         except AppError as error:
-            return error.status, {"error": str(error)}
+            return error.status, error.payload()
 
     def register(self, email="tester@example.test"):
         status, result = self.call("POST", "/api/register", {

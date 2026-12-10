@@ -32,7 +32,11 @@ export async function api(path, method = "GET", data) {
     loginRedirect();
   }
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Request failed. Try again.");
+  if (!response.ok) {
+    const error = new Error(result.error || "Request failed. Try again.");
+    error.code = result.code;
+    throw error;
+  }
   return result;
 }
 

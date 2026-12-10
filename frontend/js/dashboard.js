@@ -41,33 +41,8 @@ async function openWorkspace() {
       } catch (error) { feedback(error.message, true); }
     };
   } else if (page === "kyc") {
-    const hosted = state.features.kyc === "dojah";
-    byId("kyc-state").textContent = state.kyc ? "Verified" : "Verification required";
-    byId("kyc-description").textContent = hosted
-      ? "Complete the identity check with Dojah, then refresh your status."
-      : "This local demo uses a simulated identity check. No identity documents are collected.";
-    byId("kyc-form").hidden = state.kyc;
-    byId("verify").textContent = hosted ? "Open identity check" : "Complete demo verification";
-    byId("refresh-kyc").onclick = () => location.reload();
-    onForm("kyc-form", async () => {
-      if (!hosted) {
-        await api("/kyc/demo-verify", "POST");
-        afterSave("Demo identity check completed.");
-        return;
-      }
-      const options = await api("/kyc/start", "POST");
-      if (!window.Connect) {
-        await new Promise((resolve, reject) => {
-          const script = element("script");
-          script.src = "https://widget.dojah.io/widget.js";
-          script.onload = resolve;
-          script.onerror = () => reject(new Error("Could not load the identity check."));
-          document.head.append(script);
-        });
-      }
-      const widget = new window.Connect({ ...options, onSuccess: () => feedback("Check submitted. Refresh to see your status.") });
-      widget.setup();
-    });
+    const { showVerification } = await import("/js/kyc.js");
+    showVerification(state.verification);
   } else if (page === "dashboard") {
     const { renderRules } = await import("/js/split-rules.js");
     const { renderTransactions } = await import("/js/transactions.js");

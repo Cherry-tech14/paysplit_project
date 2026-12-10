@@ -5,15 +5,17 @@ from .services import kyc_service, notification_service, payment_service, split_
 
 def profile(req):
     balances = wallet.summary(req.db, req.uid)
+    verification = kyc_service.status(req.db, req.uid, req.settings)
     return 200, {
         "user": user.public(req.user),
-        "kyc": kyc_service.verified(req.db, req.uid, req.settings),
+        "kyc": verification["kyc"],
+        "verification": verification,
         "balance": balances["balance"],
         "wallet": balances,
         "beneficiaries": beneficiary.list_for_user(req.db, req.uid),
         "rules": split_rule.list_for_user(req.db, req.uid),
         "transactions": transaction.history(req.db, req.uid),
-        "features": req.settings.public_features(),
+        "features": {**req.settings.public_features(), "kyc": verification["mode"]},
     }
 
 
@@ -30,14 +32,15 @@ def add_beneficiary(req):
 
 
 def kyc_status(req):
-    return 200, {
-        "kyc": kyc_service.verified(req.db, req.uid, req.settings),
-        "mode": req.settings.public_features()["kyc"],
-    }
+    return 200, kyc_service.status(req.db, req.uid, req.settings)
 
 
 def start_kyc(req):
     return 200, kyc_service.start(req.db, req.user, req.settings)
+
+
+def refresh_kyc(req):
+    return 200, kyc_service.refresh(req.db, req.uid, req.settings)
 
 
 def verify_demo(req):
@@ -95,6 +98,7 @@ def email_receipt(req):
 ROUTES = {
     ("POST", "/api/register"): auth.register,
     ("POST", "/api/login"): auth.login,
+    ("POST", "/api/resend-confirmation"): auth.resend_confirmation,
     ("POST", "/api/logout"): auth.logout,
     ("GET", "/api/me"): profile,
     ("GET", "/api/wallets"): balances,
@@ -102,6 +106,7 @@ ROUTES = {
     ("POST", "/api/beneficiaries"): add_beneficiary,
     ("GET", "/api/kyc"): kyc_status,
     ("POST", "/api/kyc/start"): start_kyc,
+    ("POST", "/api/kyc/refresh"): refresh_kyc,
     ("POST", "/api/kyc/demo-verify"): verify_demo,
     ("GET", "/api/rules"): list_rules,
     ("POST", "/api/rules"): add_rule,

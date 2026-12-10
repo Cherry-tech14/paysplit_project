@@ -1,5 +1,5 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -20,6 +20,11 @@ class Settings:
     dojah_widget: str = ""
     resend_key: str = ""
     email_from: str = ""
+    ninja_configured: bool = False
+    didit_key: str = field(default="", repr=False)
+    didit_workflow: str = ""
+    didit_scenario: str = "approve"
+    dojah_webhook_secret: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls):
@@ -36,16 +41,29 @@ class Settings:
             dojah_widget=os.environ.get("DOJAH_WIDGET_ID", ""),
             resend_key=os.environ.get("RESEND_API_KEY", ""),
             email_from=os.environ.get("RESEND_FROM", ""),
+            ninja_configured=bool(os.environ.get("NINJA_API_KEY", "").strip()),
+            didit_key=os.environ.get("DIDIT_SANDBOX_API_KEY", "").strip(),
+            didit_workflow=os.environ.get("DIDIT_SANDBOX_WORKFLOW_ID", "").strip(),
+            didit_scenario=os.environ.get("DIDIT_SANDBOX_SCENARIO", "").strip() or "approve",
+            dojah_webhook_secret=os.environ.get("DOJAH_WEBHOOK_SECRET", "").strip(),
         )
 
     @property
-    def dojah_enabled(self):
-        return any((self.dojah_key, self.dojah_app_id, self.dojah_public_key, self.dojah_widget))
+    def kyc_mode(self):
+        if self.didit_key or self.didit_workflow:
+            return "didit"
+        if self.ninja_configured:
+            return "ninja"
+        if any((self.dojah_key, self.dojah_app_id, self.dojah_public_key, self.dojah_widget, self.dojah_webhook_secret)):
+            return "dojah"
+        if self.paystack_key or self.supabase_url or self.supabase_key:
+            return "unconfigured"
+        return "demo"
 
     def public_features(self):
         return {
             "auth": "supabase" if self.supabase_url or self.supabase_key else "local",
             "payments": "paystack-test" if self.paystack_key else "demo",
-            "kyc": "dojah" if self.dojah_enabled else "demo",
+            "kyc": self.kyc_mode,
             "receipts": bool(self.resend_key and self.email_from),
         }

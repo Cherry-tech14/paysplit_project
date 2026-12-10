@@ -1,22 +1,91 @@
-from .http_client import request_json
+from .http_client import ProviderRejection, request_json
 from ..validation import AppError
 
 
-def authenticate(settings, email, password, name=None):
+AUTH_ERRORS = {
+    "email_not_confirmed": (
+        403, "Confirm your email before signing in. Check your inbox and spam folder, or request a new link."
+    ),
+    "invalid_credentials": (401, "Email or password is incorrect."),
+    "email_address_not_authorized": (
+        403, "Supabase’s built-in sender only emails project team members. "
+        "Use a team address for testing or configure custom SMTP in Supabase."
+    ),
+    "over_email_send_rate_limit": (
+        429, "Supabase’s email sending limit was reached. Wait for the limit to reset before requesting another link."
+    ),
+    "invalid_api_key": (
+        503, "Supabase rejected PaySplit’s API key. Check that the project URL and publishable or anon key "
+        "belong to the same project."
+    ),
+    "signup_disabled": (403, "This Supabase project has disabled new sign-ups."),
+    "email_provider_disabled": (403, "Email sign-in is disabled in the Supabase project."),
+    "email_address_invalid": (400, "Supabase rejected the email address. Check the spelling and try again."),
+    "weak_password": (400, "Choose a stronger password and try again."),
+}
+
+# Older Auth responses and API gateway errors may contain only a message.
+LEGACY_CODES = {
+    "email not confirmed": "email_not_confirmed",
+    "invalid login credentials": "invalid_credentials",
+    "email address not authorized": "email_address_not_authorized",
+    "email rate limit exceeded": "over_email_send_rate_limit",
+    "invalid api key": "invalid_api_key",
+    "user not found": "user_not_found",
+    "user already registered": "user_already_exists",
+}
+
+
+def call(settings, endpoint, payload):
     if not settings.supabase_url.startswith("https://") or not settings.supabase_key:
         raise AppError(503, "Supabase Auth needs an HTTPS project URL and an API key.")
+    try:
+        return request_json(settings.supabase_url + "/auth/v1" + endpoint,
+                            {"apikey": settings.supabase_key}, payload)
+    except ProviderRejection as error:
+        detail = error.detail
+        code = detail.get("error_code") or detail.get("code")
+        if not isinstance(code, str):
+            code = ""
+        if code not in AUTH_ERRORS:
+            message = detail.get("error_description") or detail.get("msg") or detail.get("message")
+            code = LEGACY_CODES.get(str(message).lower().strip().rstrip("."), code)
+        if endpoint == "/resend" and code in (
+            "user_not_found", "email_exists", "user_already_exists", "email_already_confirmed"
+        ):
+            return {}  # Give the same acknowledgement for unknown and confirmed addresses.
+        if code in AUTH_ERRORS:
+            status, message = AUTH_ERRORS[code]
+            raise AppError(status, message, code) from None
+        if error.status_code == 429:
+            raise AppError(429, "Supabase received too many requests. Wait before trying again.") from None
+        raise AppError(400, "Supabase declined this request. Check the project’s Auth logs for this attempt.") from None
+    except AppError:
+        if endpoint in ("/signup", "/resend"):
+            raise AppError(502, "PaySplit could not complete the email request with Supabase. "
+                           "Check the project’s Auth logs and email sender (SMTP) settings.") from None
+        raise AppError(502, "PaySplit could not complete sign-in with Supabase. Check the project’s Auth logs.") from None
+
+
+def resend_confirmation(settings, email):
+    call(settings, "/resend", {"type": "signup", "email": email})
+
+
+def authenticate(settings, email, password, name=None):
     payload = {"email": email, "password": password}
     endpoint = "/token?grant_type=password"
     if name is not None:
         endpoint = "/signup"
         payload["data"] = {"name": name}
-    response = request_json(settings.supabase_url + "/auth/v1" + endpoint,
-                            {"apikey": settings.supabase_key}, payload)
-    if not response.get("access_token"):
-        if name is not None:
-            return None  # Supabase requires email confirmation before the first login.
-        raise AppError(401, "Sign in with a confirmed email address.")
-    identity = response.get("user") or {}
-    if not identity.get("id") or str(identity.get("email", "")).lower() != email:
+    response = call(settings, endpoint, payload)
+    token = response.get("access_token")
+    identity = response.get("user")
+    if name is not None and not token and identity is None:
+        identity = response  # A pending signup can return the user at the top level.
+    if not isinstance(identity, dict) or not identity.get("id") or str(identity.get("email", "")).lower() != email:
         raise AppError(502, "Supabase returned an incomplete identity.")
+    if not token:
+        if name is not None:
+            return None
+        raise AppError(502, "Supabase did not return a sign-in session.")
     return identity

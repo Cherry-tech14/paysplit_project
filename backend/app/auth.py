@@ -2,7 +2,7 @@ from .database import transaction
 from .integrations import supabase
 from .models import user
 from .security import password_hash, password_matches
-from .validation import AppError, credentials
+from .validation import AppError, credentials, email_address
 
 
 def authenticate(req, registering):
@@ -41,6 +41,13 @@ def register(req):
 
 def login(req):
     return authenticate(req, False)
+
+
+def resend_confirmation(req):
+    if req.settings.public_features()["auth"] != "supabase":
+        raise AppError(400, "Local PaySplit accounts can sign in without email confirmation.")
+    supabase.resend_confirmation(req.settings, email_address(req.data))
+    return 200, {"ok": True}
 
 
 def logout(req):

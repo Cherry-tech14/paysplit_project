@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#193f35">
   <title>Create an account · PaySplit</title>
+  <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/js/auth.js"></script>
 </head>
@@ -22,6 +23,7 @@
         <label>Password<input type="password" name="password" autocomplete="new-password" minlength="10" maxlength="1024" required></label>
         <small>Use at least 10 characters.</small>
         <button disabled type="submit">Create account</button>
+        <button hidden type="button" class="secondary" id="resend-confirmation">Resend confirmation email</button>
       </form>
       <p id="feedback" role="status" aria-live="polite"></p>
       <p>Already registered? <a href="/">Sign in</a></p>

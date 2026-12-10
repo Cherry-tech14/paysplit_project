@@ -6,9 +6,16 @@ from .security import new_id
 
 
 class AppError(Exception):
-    def __init__(self, status, message):
+    def __init__(self, status, message, code=None):
         super().__init__(message)
         self.status = status
+        self.code = code
+
+    def payload(self):
+        result = {"error": str(self)}
+        if self.code:
+            result["code"] = self.code
+        return result
 
 
 def text_field(data, key, label, limit=100, default=""):
@@ -43,11 +50,16 @@ def major_units(kobo):
     return kobo / 100
 
 
-def credentials(data, registering):
+def email_address(data):
     email = text_field(data, "email", "valid email address", 254).lower()
-    password = data.get("password")
     if email.count("@") != 1 or not all(email.split("@")) or any(c.isspace() for c in email):
         raise AppError(400, "Enter a valid email address.")
+    return email
+
+
+def credentials(data, registering):
+    email = email_address(data)
+    password = data.get("password")
     if not isinstance(password, str) or not 10 <= len(password) <= 1024:
         raise AppError(400, "Enter a password between 10 and 1024 characters.")
     name = text_field(data, "name", "name", 80, "PaySplit member") if registering else None

@@ -1,4 +1,4 @@
-import { api, feedback, onForm, sessionKey } from "./api.js";
+import { api, byId, feedback, onForm, sessionKey } from "./api.js";
 
 function destination() {
   const next = new URLSearchParams(location.search).get("next");
@@ -14,10 +14,35 @@ const registering = document.body.dataset.page === "register";
 if (localStorage.getItem(sessionKey)) {
   location.replace(destination());
 } else {
+  const resend = byId("resend-confirmation");
+  const emailInput = byId("account-form").elements.email;
+  resend.addEventListener("click", async () => {
+    if (!emailInput.reportValidity()) return;
+    const email = emailInput.value.trim();
+    resend.disabled = true;
+    feedback("Requesting a confirmation link…");
+    try {
+      await api("/resend-confirmation", "POST", { email });
+      feedback("If " + email + " is awaiting confirmation, check its inbox and spam folder for the newest link.");
+    } catch (error) {
+      feedback(error.message, true);
+    } finally {
+      resend.disabled = false;
+    }
+  });
+
   onForm("account-form", async (fields) => {
-    const result = await api(registering ? "/register" : "/login", "POST", fields);
+    resend.hidden = true;
+    let result;
+    try {
+      result = await api(registering ? "/register" : "/login", "POST", fields);
+    } catch (error) {
+      resend.hidden = error.code !== "email_not_confirmed";
+      throw error;
+    }
     if (result.confirmationRequired) {
-      feedback("Check your email to confirm your address, then sign in.");
+      resend.hidden = false;
+      feedback("Check the inbox and spam folder for " + fields.email + ". Open the confirmation link, then sign in. If you already confirmed, sign in now.");
       return;
     }
     localStorage.setItem(sessionKey, result.token);

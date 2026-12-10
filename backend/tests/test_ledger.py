@@ -1,4 +1,3 @@
-import os
 import subprocess
 import sys
 from dataclasses import replace
@@ -51,7 +50,12 @@ class LedgerTests(ApiCase):
         self.post("/api/rules", {"type": "fixed", "name": "Bills", "value": 2})
         command = [sys.executable, "-B", "-m", "backend.app.tasks.scheduled_splits",
                    "--user-id", uid, "--amount", "10", "--cycle", "monthly"]
-        env = {**os.environ, "PAYSplit_DB": str(self.settings.database)}
+        env = {"PAYSplit_DB": str(self.settings.database)}
+        blocked = subprocess.run(command, env={**env, "NINJA_API_KEY": "test"}, cwd=BACKEND.parent,
+                                 capture_output=True, text=True)
+        self.assertEqual(blocked.returncode, 1)
+        self.assertIn("liveness", blocked.stderr)
+        self.assertEqual(self.state()["balance"], 10)
         first = subprocess.run(command, env=env, cwd=BACKEND.parent, capture_output=True, text=True)
         self.assertEqual(first.returncode, 0, first.stderr)
         self.post("/api/split", {"amount": 10, "cycle": "monthly"}, 409)

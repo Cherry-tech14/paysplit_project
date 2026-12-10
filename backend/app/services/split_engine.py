@@ -20,9 +20,12 @@ def allocate(income_minor, rules):
 
 
 def run(db, settings, uid, income_minor, cycle):
+    if settings.kyc_mode == "didit":
+        # Fetch the current provider decision before taking the ledger's write lock.
+        kyc_service.refresh(db, uid, settings)
     with transaction(db):
         if not kyc_service.verified(db, uid, settings):
-            raise AppError(403, "Complete identity verification before running a split.")
+            raise AppError(403, "Complete ID verification and the liveness check before running a split.")
         existing = db.execute(
             "SELECT id FROM transactions WHERE user_id = ? AND type = 'split' AND split_cycle = ?", (uid, cycle)
         ).fetchone()

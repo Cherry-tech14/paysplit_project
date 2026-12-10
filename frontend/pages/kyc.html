@@ -1,9 +1,11 @@
 <!doctype html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#193f35">
   <title>Identity verification · PaySplit</title>
+  <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/js/dashboard.js"></script>
 </head>
@@ -15,12 +17,18 @@
       <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
       <h1>Identity verification</h1>
       <p id="feedback" role="status" aria-live="polite"></p>
-      <section class="card narrow"><h2 id="kyc-state">Verification status</h2><p id="kyc-description"></p>
+      <section class="card narrow" aria-labelledby="kyc-state">
+        <h2 id="kyc-state" aria-live="polite">Verification status</h2><p id="kyc-description"></p>
+        <dl id="kyc-checks" hidden>
+          <dt>Nigerian ID (NIN or BVN)</dt><dd id="id-result"></dd>
+          <dt>Camera liveness</dt><dd id="liveness-result"></dd>
+        </dl>
         <form method="post" id="kyc-form" hidden>
           <label class="checkbox"><input type="checkbox" required> I consent to this identity check.</label>
           <button disabled id="verify">Start verification</button>
         </form>
-        <button class="secondary" id="refresh-kyc">Refresh status</button>
+        <a class="button" id="hosted-check" target="_blank" rel="noopener noreferrer" hidden>Continue to Didit in a new tab</a>
+        <button class="secondary" type="button" id="refresh-kyc" hidden>Refresh status</button>
       </section>
     </main>
   </div>

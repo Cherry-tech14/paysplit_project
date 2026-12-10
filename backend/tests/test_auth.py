@@ -2,9 +2,12 @@ import hashlib
 import hmac
 import json
 from dataclasses import replace
+from io import BytesIO
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from backend.app.database import connect
+from backend.app.integrations.http_client import ProviderRejection
 from backend.app.main import dispatch
 from backend.tests.support import ApiCase
 
@@ -43,35 +46,105 @@ class AuthTests(ApiCase):
         self.settings = replace(self.settings, supabase_url="https://example.test", supabase_key="test")
         email = "tester@example.test"
         fields = {"email": email, "password": "test-password-123"}
+        remote.return_value = {"id": "provider-subject", "email": email}
+        self.assertEqual(self.post("/api/register", fields, 200), {"confirmationRequired": True})
+        self.assertEqual(self.call("GET", "/api/me")[0], 401)
         remote.return_value = {}
-        self.assertTrue(self.post("/api/register", fields, 200)["confirmationRequired"])
+        self.post("/api/register", fields, 502)
         remote.return_value = {"user": {"id": "provider-subject", "email": email}, "access_token": "verified-session"}
         first = self.post("/api/login", fields, 200)
         second = self.post("/api/login", fields, 200)
         self.assertEqual(first["user"], second["user"])
         self.assertNotEqual(first["token"], second["token"])
 
+    @patch("backend.app.integrations.http_client.build_opener")
+    def test_supabase_auth_and_delivery_errors_reach_the_client_safely(self, opener):
+        self.settings = replace(self.settings, supabase_url="https://example.test", supabase_key="test")
+        fields = {"email": "tester@example.test", "password": "test-password-123"}
+        private_text = "private-provider-diagnostic"
+        cases = [
+            ("login", 400, {"error_code": "email_not_confirmed"}, 403, "email_not_confirmed", "Confirm your email"),
+            ("login", 400, {"error": "invalid_grant", "error_description": "Email not confirmed"},
+             403, "email_not_confirmed", "Confirm your email"),
+            ("login", 400, {"code": "invalid_credentials"}, 401, "invalid_credentials", "Email or password"),
+            ("register", 403, {"code": "email_address_not_authorized"}, 403, "email_address_not_authorized", "team"),
+            ("resend-confirmation", 429, {"error_code": "over_email_send_rate_limit"},
+             429, "over_email_send_rate_limit", "limit to reset"),
+            ("login", 401, {"message": "Invalid API key"}, 503, "invalid_api_key", "API key"),
+            ("register", 500, {"msg": private_text}, 502, None, "SMTP"),
+            ("login", 400, {"msg": private_text}, 400, None, "Auth logs"),
+        ]
+        for path, upstream, body, status, code, hint in cases:
+            with self.subTest(path=path, body=body):
+                body = {**body, "hint": private_text}
+                opener.return_value.open.side_effect = HTTPError(
+                    "https://example.test", upstream, "Rejected", {}, BytesIO(json.dumps(body).encode())
+                )
+                result = self.post("/api/" + path, fields, status)
+                self.assertEqual(result.get("code"), code)
+                self.assertIn(hint, result["error"])
+                self.assertNotIn(private_text, str(result))
+        with connect(self.settings.database) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM sessions").fetchone()[0], 0)
+
+    @patch("backend.app.integrations.supabase.request_json")
+    def test_resend_uses_email_only_and_does_not_disclose_account_state(self, remote):
+        fields = {"email": " Tester@Example.Test "}
+        self.post("/api/resend-confirmation", fields, 400)
+        self.settings = replace(self.settings, supabase_url="https://example.test", supabase_key="test")
+        self.post("/api/resend-confirmation", {"email": "bad-address"}, 400)
+        remote.assert_not_called()
+        remote.return_value = {}
+        self.assertEqual(self.post("/api/resend-confirmation", fields, 200), {"ok": True})
+        remote.assert_called_once_with("https://example.test/auth/v1/resend", {"apikey": "test"},
+                                       {"type": "signup", "email": "tester@example.test"})
+        for code in ("user_not_found", "email_already_confirmed"):
+            remote.side_effect = ProviderRejection(422, {"error_code": code})
+            self.assertEqual(self.post("/api/resend-confirmation", fields, 200), {"ok": True})
+        with connect(self.settings.database) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM users").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM sessions").fetchone()[0], 0)
+
     def test_hosted_kyc_requires_authenticated_completion_for_this_widget(self):
         self.register()
         self.post("/api/kyc/demo-verify", expected=200)
-        self.settings = replace(self.settings, dojah_key="secret", dojah_public_key="public",
-                                dojah_app_id="app", dojah_widget="widget")
+        self.settings = replace(self.settings, dojah_key="private", dojah_public_key="public",
+                                dojah_app_id="app", dojah_widget="widget", dojah_webhook_secret="subscription")
         self.assertFalse(self.state()["kyc"])
         self.post("/api/kyc/demo-verify", expected=403)
         options = self.post("/api/kyc/start", expected=200)
-        event = {"metadata": options["metadata"], "reference_id": "verification-1",
+        event = {"metadata": options["metadata"], "reference_id": options["reference_id"],
                  "verification_status": "Completed", "widget_id": "widget"}
         self.post("/api/kyc/webhook", event, 403)
         self.assertFalse(self.state()["kyc"])
 
         def deliver(payload):
             raw = json.dumps(payload).encode()
-            signature = hmac.new(b"secret", raw, hashlib.sha256).hexdigest()
+            signature = hmac.new(b"subscription", raw, hashlib.sha256).hexdigest()
             return dispatch(self.settings, "POST", "/api/kyc/webhook", {"X-Dojah-Signature": signature}, raw)
 
+        evidence = {"government_data": {"status": True, "data": {"bvn": {"entity": {"sc": True}}}},
+                    "selfie": {"status": True}}
         deliver({**event, "verification_status": "Pending"})
         deliver({**event, "widget_id": "different-widget"})
+        self.assertEqual(self.state()["verification"]["status"], "pending")
+        deliver({**event, "status": True})
+        self.assertEqual(self.state()["verification"]["status"], "incomplete")
+        complete = {**event, "data": evidence, "status": True, "verification_mode": "LIVENESS"}
+        for changes, result in [
+            ({"data": {"government_data": evidence["government_data"]}}, "incomplete"),
+            ({"data": {"selfie": evidence["selfie"]}}, "incomplete"),
+            ({"verification_mode": "PHOTO"}, "incomplete"),
+            ({"status": False}, "declined"),
+            ({"verification_status": "Failed"}, "declined"),
+        ]:
+            retry = self.post("/api/kyc/start", expected=200)["reference_id"]
+            deliver({**complete, **changes, "reference_id": retry})
+            self.assertEqual(self.state()["verification"]["status"], result)
+        reference = self.post("/api/kyc/start", expected=200)["reference_id"]
+        self.assertNotEqual(reference, options["reference_id"])
+        deliver(complete)  # An old reference cannot finish the replacement attempt.
         self.assertFalse(self.state()["kyc"])
-        deliver(event)
-        deliver(event)
+        deliver({**complete, "reference_id": reference})
+        deliver({**complete, "reference_id": reference})
         self.assertTrue(self.state()["kyc"])
