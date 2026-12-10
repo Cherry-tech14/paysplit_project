@@ -52,18 +52,22 @@ async function openWorkspace() {
     byId("balance").textContent = money(state.balance);
     byId("income").textContent = money(total("payin"));
     byId("distributed").textContent = money(total("split"));
-    renderRules(state.rules.slice(0, 4));
+    renderRules(state.rules.slice(0, 4), state.beneficiaries);
     if (state.rules.length > 4) byId("manage-rules").textContent = "View all " + state.rules.length;
     renderTransactions(summary.slice(0, 5));
     drawChart(summary, element, money);
     const checkout = state.features.payments === "paystack-test";
+    renderUpcomingSplit(state.upcomingSplit, byId, money);
+    byId("salary-option").hidden = !checkout;
     byId("funding-mode").textContent = checkout ? "Paystack test checkout" : "Simulated deposits use demo funds.";
     byId("fund-button").textContent = checkout ? "Open test checkout" : "Simulate pay-in";
     const pendingKey = "paysplit_checkout_" + state.user.id;
     let lastAmount, reference;
     onForm("payin-form", async (data) => {
       if (checkout) {
-        const intent = await api("/payments/checkout", "POST", data);
+        const intent = await api("/payments/checkout", "POST", {
+          amount: data.amount, autoSplit: data.autoSplit === "on"
+        });
         sessionStorage.setItem(pendingKey, intent.reference);
         location.assign(intent.url);
       } else {
@@ -81,13 +85,30 @@ async function openWorkspace() {
       byId("confirm-form").elements.reference.value = new URLSearchParams(location.search).get("reference")
         || sessionStorage.getItem(pendingKey) || "";
       onForm("confirm-form", async (data) => {
-        await api("/payments/confirm", "POST", data);
+        const result = await api("/payments/confirm", "POST", data);
         sessionStorage.removeItem(pendingKey);
         history.replaceState(null, "", location.pathname);
-        afterSave("Payment confirmed.");
+        const message = {
+          completed: "Payment confirmed. The salary split for this cycle is complete.",
+          pending: "Payment confirmed. Salary split queued."
+        }[result.salarySplit?.status];
+        afterSave(message || "Payment confirmed.");
       });
     }
   }
+}
+
+function renderUpcomingSplit(upcoming, byId, money) {
+  if (!upcoming) return;
+  const cycle = byId("upcoming-split-cycle");
+  cycle.dateTime = upcoming.cycle;
+  cycle.textContent = new Date(upcoming.cycle + "-01T00:00:00Z").toLocaleDateString(undefined, {
+    month: "long", year: "numeric", timeZone: "UTC"
+  });
+  byId("upcoming-split-status").textContent = upcoming.status === "pending"
+    ? money(upcoming.amount) + " salary confirmed. " + (upcoming.message || "Split queued.")
+    : "Waiting for a confirmed salary payment.";
+  byId("upcoming-split").hidden = false;
 }
 
 function drawChart(rows, element, money) {

@@ -1,6 +1,6 @@
 from . import auth, validation
 from .models import beneficiary, split_rule, transaction, user, wallet
-from .services import kyc_service, notification_service, payment_service, split_engine
+from .services import kyc_service, notification_service, payment_service, salary_splits, split_engine
 
 
 def profile(req):
@@ -15,6 +15,7 @@ def profile(req):
         "beneficiaries": beneficiary.list_for_user(req.db, req.uid),
         "rules": split_rule.list_for_user(req.db, req.uid),
         "transactions": transaction.history(req.db, req.uid),
+        "upcomingSplit": salary_splits.upcoming(req.db, req.uid) if req.settings.paystack_key else None,
         "features": {**req.settings.public_features(), "kyc": verification["mode"]},
     }
 
@@ -52,7 +53,22 @@ def list_rules(req):
 
 
 def add_rule(req):
-    return 201, split_rule.create(req.db, req.uid, *validation.rule_fields(req.data))
+    data = req.data
+    beneficiary_id = None
+    if "beneficiaryId" in data:
+        if data.get("type") == "savings":
+            if data["beneficiaryId"] is not None:
+                raise validation.AppError(400, "Savings rules use the savings wallet.")
+            destination = "Savings"
+        else:
+            beneficiary_id = validation.text_field(data, "beneficiaryId", "saved beneficiary")
+            destination = beneficiary.name_for_user(req.db, req.uid, beneficiary_id)
+            if destination is None:
+                raise validation.AppError(400, "Choose a beneficiary from your saved list.")
+        name = data.get("name", "")
+        data = {**data, "name": destination if isinstance(name, str) and not name.strip() else name,
+                "destination": destination}
+    return 201, split_rule.create(req.db, req.uid, *validation.rule_fields(data), beneficiary_id=beneficiary_id)
 
 
 def remove_rule(req):
@@ -70,7 +86,10 @@ def simulate_payin(req):
 
 def begin_checkout(req):
     amount = validation.minor_units(req.data.get("amount"), "pay-in amount", 100_000_000)
-    return 201, payment_service.begin_checkout(req, amount)
+    auto_split = req.data.get("autoSplit", False)
+    if not isinstance(auto_split, bool):
+        raise validation.AppError(400, "Choose whether to split this salary automatically.")
+    return 201, payment_service.begin_checkout(req, amount, auto_split)
 
 
 def confirm_checkout(req):

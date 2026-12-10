@@ -16,7 +16,7 @@ Open PaySplit, create an account and choose **Verification**. With local authent
 
 ## Try the assessment example
 
-On a new account, record a **₦600,000** demo pay-in on the dashboard. Add beneficiaries under **Beneficiaries**, then create these four rules under **Split rules**.
+On a new account, record a **₦600,000** demo pay-in on the dashboard. Add beneficiaries under **Beneficiaries**, then create these four rules under **Split rules**. Pick a saved beneficiary for fixed and percentage rules. Leave the rule label blank to use the beneficiary’s name.
 
 | Destination | Rule | Allocation |
 | --- | --- | ---: |
@@ -39,6 +39,12 @@ A scheduler can invoke the same split engine as the web app. Use the account ID 
 
 ```sh
 python3 -m backend.app.tasks.scheduled_splits --user-id USER_ID --amount 600000 --cycle 2026-12
+```
+
+In Paystack Test Mode, select **Split this salary automatically** before opening a salary checkout. After **Confirm payment**, PaySplit credits the confirmed payment and applies active rules once for the UTC month in which the checkout was opened. The **Upcoming salary split** card shows the next cycle or explains why a confirmed salary split is queued. Run the pending jobs from the project root after loading the sandbox environment, or configure your host to run the command periodically.
+
+```sh
+python3 -m backend.app.tasks.scheduled_splits --pending
 ```
 
 ## How money moves
@@ -118,7 +124,7 @@ When the hosted page opens, complete a successful test payment. Return to the Pa
 | --- | --- |
 | Local product | Sign-up, beneficiaries, rules, collection and savings balances, manual splits, transaction detail, receipts, and printable statements are runnable. |
 | Provider evidence | End-to-end validation against real sandbox accounts is pending for authentication, KYC with liveness, payments, and email. |
-| Salary automation | The scheduler command is implemented. Dedicated virtual accounts, pay-in-triggered execution, and an upcoming-splits view are outstanding. |
+| Salary automation | A confirmed salary checkout triggers one split per cycle, with a pending-job runner and an upcoming-splits view. Dedicated virtual accounts and scheduled job hosting are outstanding. |
 | Disbursement and alerts | Beneficiary allocations are recorded locally. Provider payouts, transfer reconciliation and retries, and automatic success or failure notifications are outstanding. |
 | Submission | Figma parity review, a live URL on a free host, and the 3–5 minute demo video are pending. |
 

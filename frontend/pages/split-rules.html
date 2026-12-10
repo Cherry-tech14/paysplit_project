@@ -20,11 +20,14 @@
       <section class="card"><h2>Active rules</h2><ul id="rule-list" class="rows"></ul></section>
       <div class="columns">
         <section class="card"><h2>Add a rule</h2>
-          <form method="post" id="rule-form">
-            <label>Rule name<input name="name" maxlength="80" required></label>
+          <form method="post" id="rule-form" autocomplete="off">
             <label>Type<select name="type"><option value="fixed">Fixed amount</option><option value="percent">Percentage of income</option><option value="savings">Savings</option></select></label>
+            <label id="rule-beneficiary-field">Beneficiary
+              <select name="beneficiaryId" required><option value="">Choose a beneficiary</option></select>
+            </label>
+            <a id="rule-add-beneficiary" href="/pages/beneficiaries.html" hidden>Add a beneficiary</a>
             <label><span id="value-label">Amount (NGN)</span><input name="value" type="number" min="0.01" step="0.01" required></label>
-            <label>Destination<input name="destination" list="destinations" maxlength="100" placeholder="Savings or beneficiary"><datalist id="destinations"></datalist></label>
+            <label>Rule label (optional)<input name="ruleLabel" maxlength="80" autocomplete="off" placeholder="Uses the beneficiary’s name"></label>
             <button disabled>Add rule</button>
           </form>
         </section>

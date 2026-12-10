@@ -1,5 +1,6 @@
 from ..database import transaction
 from ..models import split_rule, wallet
+from ..models.transaction import split_id_for_cycle
 from ..validation import AppError, major_units, minor_units
 from . import kyc_service, ledger_service
 
@@ -26,10 +27,7 @@ def run(db, settings, uid, income_minor, cycle):
     with transaction(db):
         if not kyc_service.verified(db, uid, settings):
             raise AppError(403, "Complete ID verification and the liveness check before running a split.")
-        existing = db.execute(
-            "SELECT id FROM transactions WHERE user_id = ? AND type = 'split' AND split_cycle = ?", (uid, cycle)
-        ).fetchone()
-        if existing:
+        if split_id_for_cycle(db, uid, cycle):
             raise AppError(409, "A split already exists for this pay cycle.")
         balance = wallet.balance_minor(db, uid)
         if balance < income_minor:

@@ -6,6 +6,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 
 from backend.app.database import connect
+from backend.app.services.salary_splits import run_pending
 from backend.tests.support import ApiCase
 
 
@@ -83,9 +84,69 @@ class PaymentTests(ApiCase):
         remote.return_value = {"status": True, "data": details}
         self.post("/api/payments/confirm", reference, 409)
         details["amount"] = 2500
-        self.post("/api/payments/confirm", reference)
+        self.assertNotIn("salarySplit", self.post("/api/payments/confirm", reference))
         self.post("/api/payments/confirm", reference, 200)
         self.assertEqual(self.state()["balance"], 25)
         self.register("other@example.test")
         self.post("/api/payments/confirm", reference, 404)
         self.assertEqual(self.state()["balance"], 0)
+
+    @patch("backend.app.integrations.paystack.request_json")
+    def test_confirmed_salary_waits_for_verification_and_resumes_once(self, remote):
+        self.settings = replace(self.settings, paystack_key="sk_test_mock")
+        self.post("/api/rules", {"type": "savings", "name": "Reserve", "value": 200})
+        remote.side_effect = lambda _url, _headers, data: {
+            "status": True, "data": {"authorization_url": "https://checkout.paystack.com/test",
+                                     "reference": data["reference"]}
+        }
+        checkout = self.post("/api/payments/checkout", {"amount": 1000, "autoSplit": True})
+        reference = {"reference": checkout["reference"]}
+        remote.side_effect = None
+        remote.return_value = {
+            "status": True, "data": {**reference, "status": "success", "amount": 100_000, "currency": "NGN",
+                                     "customer": {"email": "tester@example.test"}}
+        }
+
+        result = self.post("/api/payments/confirm", reference)
+        self.assertEqual(result["balance"], 1000)
+        self.assertEqual(result["salarySplit"]["status"], "pending")
+        self.assertIn("liveness", result["salarySplit"]["message"])
+        upcoming = self.state()["upcomingSplit"]
+        self.assertEqual((upcoming["status"], upcoming["amount"]), ("pending", 1000))
+
+        with patch("backend.app.services.kyc_service.verified", return_value=True), connect(self.settings.database) as db:
+            self.assertEqual(run_pending(db, self.settings), {"completed": 1, "pending": 0})
+            self.assertEqual(run_pending(db, self.settings), {"completed": 0, "pending": 0})
+
+        completed = self.post("/api/payments/confirm", reference, 200)
+        self.assertEqual(completed["salarySplit"]["status"], "completed")
+        state = self.state()
+        self.assertEqual((state["balance"], state["wallet"]["savings"]), (800, 200))
+        self.assertEqual(state["upcomingSplit"]["status"], "awaiting_salary")
+        self.assertNotEqual(state["upcomingSplit"]["cycle"], upcoming["cycle"])
+        self.assertEqual(sum(t["type"] == "split" for t in state["transactions"]), 1)
+
+    @patch("backend.app.services.kyc_service.verified", return_value=True)
+    @patch("backend.app.integrations.paystack.request_json")
+    def test_concurrent_salary_confirmations_return_the_same_split(self, remote, _verified):
+        self.settings = replace(self.settings, paystack_key="sk_test_mock")
+        self.post("/api/rules", {"type": "percent", "name": "Family", "value": 10})
+        remote.side_effect = lambda _url, _headers, data: {
+            "status": True, "data": {"authorization_url": "https://checkout.paystack.com/test",
+                                     "reference": data["reference"]}
+        }
+        checkout = self.post("/api/payments/checkout", {"amount": 600_000, "autoSplit": True})
+        reference = {"reference": checkout["reference"]}
+        remote.side_effect = None
+        remote.return_value = {
+            "status": True, "data": {**reference, "status": "success", "amount": 60_000_000, "currency": "NGN",
+                                     "customer": {"email": "tester@example.test"}}
+        }
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: self.call("POST", "/api/payments/confirm", reference), range(4)))
+        self.assertEqual(sorted(status for status, _ in results), [200, 200, 200, 201])
+        splits = [result["salarySplit"] for _, result in results]
+        self.assertTrue(all(split["status"] == "completed" for split in splits))
+        self.assertEqual(len({split["splitId"] for split in splits}), 1)
+        self.assertEqual(self.state()["balance"], 540_000)

@@ -5,6 +5,14 @@ FIELDS = """
 SOURCE = " FROM transactions t LEFT JOIN allocation_types a ON a.transaction_id = t.id "
 
 
+def split_id_for_cycle(db, uid, cycle):
+    row = db.execute(
+        "SELECT id FROM transactions WHERE user_id = ? AND type = 'split' AND split_cycle = ?",
+        (uid, cycle),
+    ).fetchone()
+    return row["id"] if row else None
+
+
 def history(db, uid):
     rows = db.execute(
         "SELECT " + FIELDS + SOURCE + "WHERE t.user_id = ? ORDER BY t.created_at DESC, t.rowid",

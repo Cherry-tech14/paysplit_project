@@ -1,10 +1,23 @@
 import { afterSave, api, byId, element, feedback, listRow, money, onForm } from "./api.js";
 
-export function renderRules(rules, editable = false) {
+const ruleTypes = { fixed: "Fixed amount", percent: "Percentage", savings: "Savings" };
+
+function accountLabel(beneficiary) {
+  return beneficiary.bank + " ••••" + beneficiary.account.slice(-4);
+}
+
+export function renderRules(rules, beneficiaries, editable = false) {
   const list = byId("rule-list");
   for (const rule of rules) {
     const amount = rule.type === "percent" ? rule.value + "%" : money(rule.value);
-    const row = listRow(rule.name, rule.destination + " · " + rule.type, amount);
+    const beneficiary = beneficiaries.find((item) => item.id === rule.beneficiaryId);
+    const destination = beneficiary?.name || rule.destination;
+    const details = [
+      destination !== rule.name ? "To " + destination : "",
+      beneficiary ? accountLabel(beneficiary) : "",
+      ruleTypes[rule.type]
+    ].filter(Boolean).join(" · ");
+    const row = listRow(rule.name, details, amount);
     if (editable) {
       const remove = element("button", "Remove");
       remove.className = "secondary";
@@ -27,21 +40,32 @@ export function renderRules(rules, editable = false) {
 }
 
 export function showSplitRules(state) {
-  renderRules(state.rules, true);
-  for (const beneficiary of state.beneficiaries) {
-    const option = element("option");
-    option.value = beneficiary.name;
-    byId("destinations").append(option);
-  }
+  renderRules(state.rules, state.beneficiaries, true);
   const form = byId("rule-form");
+  const recipients = form.elements.beneficiaryId;
+  for (const beneficiary of state.beneficiaries) {
+    const option = element("option", beneficiary.name + " · " + accountLabel(beneficiary));
+    option.value = beneficiary.id;
+    recipients.append(option);
+  }
   form.elements.type.onchange = () => {
-    const percent = form.elements.type.value === "percent";
+    const kind = form.elements.type.value;
+    const percent = kind === "percent";
+    const savings = kind === "savings";
     byId("value-label").textContent = percent ? "Percentage of salary" : "Amount (NGN)";
     if (percent) form.elements.value.max = "100";
     else form.elements.value.removeAttribute("max");
+    byId("rule-beneficiary-field").hidden = savings;
+    byId("rule-add-beneficiary").hidden = savings || state.beneficiaries.length > 0;
+    recipients.disabled = savings;
+    form.elements.ruleLabel.placeholder = savings ? "Savings" : "Uses the beneficiary’s name";
   };
+  form.elements.type.onchange();
   onForm("rule-form", async (data) => {
-    await api("/rules", "POST", data);
+    await api("/rules", "POST", {
+      name: data.ruleLabel, type: data.type, value: data.value,
+      beneficiaryId: data.type === "savings" ? null : data.beneficiaryId
+    });
     afterSave("Rule saved.");
   });
   byId("split-balance").textContent = "Available: " + money(state.balance);

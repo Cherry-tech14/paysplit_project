@@ -40,12 +40,21 @@
         </article>
       </section>
 
+      <section class="card" id="upcoming-split" aria-labelledby="upcoming-split-heading" hidden>
+        <div class="section-head">
+          <h2 id="upcoming-split-heading">Upcoming salary split</h2>
+          <time id="upcoming-split-cycle"></time>
+        </div>
+        <p id="upcoming-split-status"></p>
+      </section>
+
       <div class="columns">
         <section class="card">
           <h2>Fund your wallet</h2>
           <p id="funding-mode"></p>
           <form method="post" id="payin-form">
             <label>Amount (NGN)<input name="amount" type="number" min="0.01" step="0.01" required></label>
+            <label class="checkbox" id="salary-option" hidden><input name="autoSplit" type="checkbox"> Split this salary automatically</label>
             <button disabled id="fund-button" type="submit">Simulate pay-in</button>
           </form>
           <form method="post" id="confirm-form" hidden>

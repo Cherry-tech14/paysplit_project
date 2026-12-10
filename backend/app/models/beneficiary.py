@@ -1,6 +1,13 @@
 from ..security import new_id
 
 
+def name_for_user(db, uid, beneficiary_id):
+    row = db.execute(
+        "SELECT name FROM beneficiaries WHERE user_id = ? AND id = ?", (uid, beneficiary_id)
+    ).fetchone()
+    return row["name"] if row else None
+
+
 def list_for_user(db, uid):
     rows = db.execute(
         "SELECT id, name, bank, account FROM beneficiaries WHERE user_id = ? ORDER BY rowid", (uid,)

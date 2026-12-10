@@ -34,6 +34,22 @@ class SplitTests(ApiCase):
         self.post("/api/pay-in", {"amount": "100.05", "reference": "salary"})
         self.cycle = {"amount": "100.05", "cycle": "pay-01"}
 
+    def test_rule_keeps_selected_beneficiary_separate_from_its_label(self):
+        account = {"name": "Taylor Example", "bank": "First Bank", "account": "1234567890"}
+        self.post("/api/beneficiaries", account)
+        other_account = self.post("/api/beneficiaries", {**account, "bank": "Second Bank", "account": "1234567891"})
+        data = {"type": "fixed", "value": 20, "beneficiaryId": other_account["id"], "destination": "Wrong name"}
+        rule = self.post("/api/rules", data)
+        self.assertEqual((rule["name"], rule["destination"], rule["beneficiaryId"]),
+                         ("Taylor Example", "Taylor Example", other_account["id"]))
+        custom = self.post("/api/rules", {**data, "name": "Family support"})
+        self.assertEqual((custom["name"], custom["destination"]), ("Family support", "Taylor Example"))
+        self.assertEqual([item["beneficiaryId"] for item in self.state()["rules"]], [other_account["id"]] * 2)
+
+        self.register("other@example.test")
+        self.post("/api/rules", data, 400)
+        self.assertEqual(self.state()["rules"], [])
+
     def test_percentage_rounding_savings_and_duplicate_cycle(self):
         self.post("/api/split", self.cycle, 403)
         self.post("/api/kyc/demo-verify", expected=200)
