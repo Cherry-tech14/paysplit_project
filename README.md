@@ -6,7 +6,7 @@ This repository contains the web app, API, and provider adapters for the Talent 
 
 ## Run the app
 
-From the repository root, start the server with Python 3.10 or newer. The local app uses the standard library and needs no package installation.
+From the repository root, start the server with Python 3.10 or newer and SQLite 3.35 or newer. The local app uses the standard library and needs no package installation.
 
 ```sh
 python3 backend/app/main.py
@@ -16,7 +16,7 @@ Open PaySplit, create an account and choose **Verification**. With local authent
 
 ## Try the assessment example
 
-On a new account, record a **₦600,000** demo pay-in on the dashboard. Add beneficiaries under **Beneficiaries**, then create these four rules under **Split rules**. Pick a saved beneficiary for fixed and percentage rules. Leave the rule label blank to use the beneficiary’s name.
+On a new account, open **Savings → Create savings wallet** and record a **₦600,000** demo pay-in on the dashboard. Add beneficiaries under **Beneficiaries**, then create these four rules under **Split rules**. Pick a saved beneficiary for fixed and percentage rules. Leave the rule label blank to use the beneficiary’s name.
 
 | Destination | Rule | Allocation |
 | --- | --- | ---: |
@@ -25,15 +25,15 @@ On a new account, record a **₦600,000** demo pay-in on the dashboard. Add bene
 | Brother | Fixed amount | ₦50,000 |
 | Savings | Savings amount | ₦200,000 |
 
-Run a split for **₦600,000** with any unused pay-cycle reference. The receipt should total **₦410,000**, including **₦200,000** in savings. The collection wallet should retain **₦190,000**. Open **Transactions** and select the split to inspect all four allocations, or use **Print statement**. Running the same cycle again leaves the balances intact.
+Complete **Verification**, then run a split for **₦600,000** with any unused pay-cycle reference. The receipt should total **₦410,000**, including **₦200,000** in savings. The collection wallet should retain **₦190,000**. Open **Transactions** to inspect all four allocations and **Notifications** to see the completion alert. Running the same cycle again leaves the balances intact.
 
 ## Verify the implementation
 
 ```sh
-python3 -m unittest discover -s backend/tests -v
+python3 -B -m unittest discover -s backend/tests -v
 ```
 
-The suite exercises the example above, account isolation, KYC gating, rounding, concurrent payment retries, rollback after a failed allocation, and migration of existing accounts. Tests use temporary databases and controlled provider responses.
+The suite covers the assessment example, KYC and account access, session expiry, odd-kobo rounding, balanced ledger entries, concurrent payment confirmations, safe payout refunds, notification delivery retries, and migration of existing accounts. Tests use temporary databases and controlled provider responses.
 
 A scheduler can invoke the same split engine as the web app. Use the account ID from **Settings**. Omitting `--cycle` uses the current UTC month.
 
@@ -41,7 +41,9 @@ A scheduler can invoke the same split engine as the web app. Use the account ID 
 python3 -m backend.app.tasks.scheduled_splits --user-id USER_ID --amount 600000 --cycle 2026-12
 ```
 
-In Paystack Test Mode, select **Split this salary automatically** before opening a salary checkout. After **Confirm payment**, PaySplit credits the confirmed payment and applies active rules once for the UTC month in which the checkout was opened. The **Upcoming salary split** card shows the next cycle or explains why a confirmed salary split is queued. Run the pending jobs from the project root after loading the sandbox environment, or configure your host to run the command periodically.
+In Paystack Test Mode, select **Split this salary automatically** before opening salary checkout. PaySplit verifies the payment when Paystack returns you to the dashboard or sends the signed payment webhook. **Confirm payment** can also check a reference. PaySplit applies the rules once for the UTC month in which checkout opened. The **Upcoming salary split** card shows the next cycle or the reason a confirmed split is queued.
+
+While the app is running, it checks queued splits, payouts, and email alerts every 30 seconds when the relevant providers are configured. Pending jobs persist across restarts. You can also run one pass from the project root with the same sandbox environment.
 
 ```sh
 python3 -m backend.app.tasks.scheduled_splits --pending
@@ -49,15 +51,15 @@ python3 -m backend.app.tasks.scheduled_splits --pending
 
 ## How money moves
 
-- **Wallet balance.** A pay-in credits the collection wallet. A split records one debit and one allocation per destination. Only the parent debit reduces the collection balance, so savings and beneficiary allocations are counted once.
-- **Rounding and retries.** The engine calculates in integer kobo and rounds each percentage allocation half up. Verification, funds checks, and ledger writes share one SQLite transaction. Database constraints enforce one pay-in per user and reference, and one split per user and cycle.
-- **Access and storage.** API requests resolve a bearer token to its owner. Local passwords use scrypt, stored sessions use token hashes, and beneficiary records retain only the last four account digits. Numbered migrations preserve existing records. New savings allocations retain their type after a rule is removed.
+- **Wallet balance.** Each movement stores an integer kobo amount with a debit and credit account. `ledger_postings` exposes both sides, and wallet balances come from those entries. Split debits move through a clearing account before allocation to savings or beneficiaries. Payout refunds credit the collection wallet. Movement amounts and accounts are immutable while the account exists.
+- **Rounding and retries.** Percentage allocations use the original salary. PaySplit rounds their combined total to the nearest kobo, then gives extra kobo to the largest fractional shares. Rules with smaller priority numbers execute first and break ties, with creation order used for equal priorities. A 50/50 split of ₦100.01 allocates ₦50.01 and ₦50.00. The database enforces one pay-in per reference and one split per pay cycle for each account.
+- **Access and storage.** PaySplit checks account ownership on the server, uses scrypt for local passwords, and stores hashes of sessions that expire after seven days. Beneficiary records retain the last four account digits. **Settings → Download account data** exports the account’s activity and audit events. Account deletion purges this data.
 
 ## Tool choices
 
-The Python standard library serves the pages and API in one process. SQLite provides write transactions and unique indexes for balances and pay cycles. Native HTML, CSS, and JavaScript keep the browser app runnable without a build step. The API handlers share one route table and one validation module. [Frontend](frontend/) · [Backend](backend/app/)
+The Python standard library serves the pages and API in one process. SQLite provides write transactions and unique indexes for balances and pay cycles. Native HTML, CSS, and JavaScript keep the browser app runnable without a build step. The API handlers share one route table and one validation module. [Frontend](frontend/) · [Backend](backend/app/) · [OpenAPI contract](openapi.yaml)
 
-Supabase handles password authentication and email confirmation. Didit Test Mode offers Nigerian NIN or BVN lookup and camera liveness in one hosted workflow. PaySplit can retrieve both decisions from its backend, including on localhost. Paystack provides NGN test checkout with server-side verification. Resend supports idempotency keys for emailed receipts. The current SQLite design requires durable storage on the eventual free host.
+Supabase handles password authentication and email confirmation. Didit Test Mode offers Nigerian NIN or BVN lookup and camera liveness in one hosted workflow. PaySplit can retrieve both decisions from its backend, including on localhost. Paystack provides NGN test checkout with server-side verification. Resend supports idempotency keys for receipts and alerts. Choose durable storage for the SQLite database when hosting PaySplit.
 
 ## Configure a provider sandbox
 
@@ -76,7 +78,7 @@ python3 backend/app/main.py
 | Didit Test Mode | Hosted Nigerian ID lookup and camera liveness. The backend retrieves the user's decision from Didit when they refresh or run a split. |
 | Dojah (existing integration) | A widget configured for Nigerian government data and liveness can report both results to `/api/kyc/webhook`. This requires `DOJAH_APP_ID`, `DOJAH_PUBLIC_KEY`, `DOJAH_WIDGET_ID` and the subscription's `DOJAH_WEBHOOK_SECRET`. |
 | Paystack | Test checkout and server-side confirmation of the reference, customer, currency, and amount before crediting the wallet. |
-| Resend | On-demand email delivery of a selected split receipt to the account holder. |
+| Resend | Automatic event alerts and on-demand split receipts to the account holder. |
 
 ### Set up Nigerian ID and camera verification
 
@@ -116,16 +118,35 @@ Reload `backend/.env` in the server terminal using the commands above, then rest
 | Currency, amount, email, or callback validation | Follow the field named in the message. The wallet uses NGN, the amount field takes naira, and the payer email comes from **Settings**. For a first test you can leave `PAYSTACK_CALLBACK_URL=` empty. |
 | Too many requests (429) | Wait a minute and retry once. |
 
-When the hosted page opens, complete a successful test payment. Return to the PaySplit dashboard in the same tab and click **Confirm payment**. The reference should match the entry in **Test Mode → Transactions** in the Paystack business that issued the key. [Paystack test payment details](https://paystack.com/docs/payments/test-payments/)
+When the hosted page opens, complete a successful test payment. For automatic confirmation after checkout on localhost, set `PAYSTACK_CALLBACK_URL=http://localhost:3000/pages/dashboard.html` and reload the environment before starting the server. You can also return to PaySplit in the same tab and click **Confirm payment**. The reference should match the entry in **Test Mode → Transactions** in the Paystack business that issued the key. [Paystack test payment details](https://paystack.com/docs/payments/test-payments/)
+
+### Test beneficiary payouts
+
+1. Under **Beneficiaries**, select **Link for Paystack test payouts**, choose the test bank, and save a recipient whose account Paystack can resolve. For an earlier beneficiary, use **Link payout** and re-enter the account number with the saved last four digits.
+2. Select that beneficiary in a fixed or percentage rule. After ID verification and liveness pass, fund the collection wallet with a test payment and run a split. Linked beneficiaries go through Paystack Test Mode. **Recorded locally** identifies allocations without a linked payout.
+3. Open **Transactions → Refresh payouts** to check pending transfers immediately. The job runner checks the same queue. PaySplit returns funds once for a verified failure or reversal, or when Paystack definitively rejects the recipient on the first attempt. An uncertain attempt keeps its reference and reserved funds while PaySplit checks the provider result.
+4. On a hosted instance, set the Paystack Test Mode webhook URL to the app's HTTPS URL followed by `/api/payments/webhook`. Set `PAYSTACK_CALLBACK_URL` to the hosted dashboard URL. The backend verifies the webhook signature and provider details before queueing work or updating the ledger.
+
+### Export receipts and statements
+
+Under **Transactions**, search by reference or description and filter by status. Select any row to view its details. Use **Download statement CSV** for collection wallet entries and **Download receipt CSV** for split allocations. The **Print statement** and **Print receipt** buttons support saving a PDF in the browser's print dialog.
+
+### Check notifications
+
+Open **Notifications** to see split results, transfer delays and refunds, provider verification results, and sign-ins. When `RESEND_API_KEY` and `RESEND_FROM` are set, the job runner emails alerts to the account holder. **Email receipt** remains available on a split receipt.
+
+### Run on a host
+
+Start the app with `python3 backend/app/main.py`, set the host's `PORT`, and set `PAYSplit_DB` to a path on persistent storage. Enter provider credentials as private environment variables on the host. Configure the Paystack test webhook and callback for the host's HTTPS address. The running app processes the queue using its own database.
 
 ## Assessment status
 
 | Area | Status |
 | --- | --- |
-| Local product | Sign-up, beneficiaries, rules, collection and savings balances, manual splits, transaction detail, receipts, and printable statements are runnable. |
+| Local product | Sign-up, savings creation, beneficiaries, rules, wallet balances, manual splits, searchable history, transaction details, notifications, receipts, and statement and account exports are runnable. |
 | Provider evidence | End-to-end validation against real sandbox accounts is pending for authentication, KYC with liveness, payments, and email. |
-| Salary automation | A confirmed salary checkout triggers one split per cycle, with a pending-job runner and an upcoming-splits view. Dedicated virtual accounts and scheduled job hosting are outstanding. |
-| Disbursement and alerts | Beneficiary allocations are recorded locally. Provider payouts, transfer reconciliation and retries, and automatic success or failure notifications are outstanding. |
+| Salary automation | The app retries queued work while running, and SQLite prevents two splits for the same account and cycle. The hosted Paystack webhook still needs end-to-end validation. |
+| Disbursement and alerts | Linked beneficiaries use Paystack test payouts with reference-based retries, ledger refunds, and signed webhook reconciliation. Split and transfer events appear in the app and use Resend for email when configured. |
 | Submission | Figma parity review, a live URL on a free host, and the 3–5 minute demo video are pending. |
 
 The assessment materials are available in the [project scope](https://docs.google.com/document/u/5/d/1q6TDxvXVgaL7TXoS0pa1--2LTcRIdUVRk9yKwuHOMUs/copy), [product requirements](https://docs.google.com/document/d/1UsvaidInrOr8-MqEGXFQdBpvZoyL9EnBXORd4yPBlQM/copy), and [Figma design](https://www.figma.com/design/lvhOGOmnrBQYJDRNdbIP9D/PaySplit?node-id=1-8&t=cN3gkEO1ZQnKDdL3-1).

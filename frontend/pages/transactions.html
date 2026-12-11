@@ -17,11 +17,48 @@
       <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
       <h1>Transactions</h1>
       <p id="feedback" role="status" aria-live="polite"></p>
-      <section class="card">
-        <div class="section-head"><h2>Account ledger</h2><button id="print" class="secondary">Print statement</button></div>
+      <section class="card" id="account-ledger">
+        <div class="section-head">
+          <h2>Account ledger</h2>
+          <button id="refresh-payouts" class="secondary" hidden>Refresh payouts</button>
+          <button id="download-statement" class="secondary">Download statement CSV</button>
+          <button id="print" class="secondary">Print statement</button>
+        </div>
+        <form class="transaction-filters" id="transaction-filters" role="search" hidden>
+          <label>Search transactions<input type="search" name="query" maxlength="120"></label>
+          <label>Status
+            <select name="status">
+              <option value="">All statuses</option>
+              <option value="completed">Completed</option><option value="pending">Pending</option>
+              <option value="retrying">Retrying</option><option value="approval_required">Awaiting approval</option>
+              <option value="partial">Partially completed</option><option value="failed">Failed</option>
+              <option value="reversed">Reversed</option>
+            </select>
+          </label>
+        </form>
         <div class="table-wrap"><table><caption>Pay-ins, split debits, and their allocations</caption><thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Status</th></tr></thead><tbody id="activities"></tbody></table></div>
+        <div class="transaction-pagination" id="transaction-pagination" hidden>
+          <button type="button" id="transactions-previous" class="secondary">Previous</button>
+          <span id="transactions-page" role="status"></span>
+          <button type="button" id="transactions-next" class="secondary">Next</button>
+        </div>
       </section>
-      <section class="card" id="receipt" hidden><h2>Split receipt</h2><p id="receipt-detail"></p><ul class="rows" id="allocations"></ul><button id="email-receipt" hidden>Email receipt</button></section>
+      <section class="card" id="receipt" hidden>
+        <h2 id="receipt-heading" tabindex="-1">Split receipt</h2><p id="receipt-detail"></p><ul class="rows" id="allocations"></ul>
+        <div class="section-head">
+          <button id="download-receipt" class="secondary">Download receipt CSV</button>
+          <button id="print-receipt" class="secondary">Print receipt</button>
+          <button id="email-receipt" hidden>Email receipt</button>
+        </div>
+      </section>
+      <dialog id="transaction-detail" aria-labelledby="transaction-title">
+        <h2 id="transaction-title">Transaction details</h2>
+        <dl id="transaction-details"></dl>
+        <form method="dialog" class="dialog-actions">
+          <a id="transaction-split-link" href="/pages/transactions.html" class="button secondary" hidden>View split receipt</a>
+          <button type="submit" autofocus>Close</button>
+        </form>
+      </dialog>
     </main>
   </div>
 </body>

@@ -1,17 +1,21 @@
-from ..validation import major_units
+from ..validation import major_units, timestamp
 
 
-def balance_minor(db, uid):
+def balance_minor(db, uid, account="collection"):
     return db.execute(
-        """SELECT COALESCE(SUM(CAST(ROUND(amount * 100) AS INTEGER)), 0)
-           FROM transactions WHERE user_id = ? AND type IN ('payin', 'split')""", (uid,)
+        "SELECT COALESCE(SUM(amount_minor), 0) FROM ledger_postings WHERE user_id = ? AND account = ?", (uid, account)
     ).fetchone()[0]
 
 
 def summary(db, uid):
-    savings = db.execute(
-        """SELECT COALESCE(SUM(-CAST(ROUND(t.amount * 100) AS INTEGER)), 0)
-           FROM transactions t JOIN allocation_types a ON a.transaction_id = t.id
-           WHERE t.user_id = ? AND t.type = 'transfer' AND a.rule_type = 'savings'""", (uid,)
-    ).fetchone()[0]
-    return {"balance": major_units(balance_minor(db, uid)), "savings": major_units(savings), "currency": "NGN"}
+    return {"balance": major_units(balance_minor(db, uid)),
+            "savings": major_units(balance_minor(db, uid, "savings")), "currency": "NGN"}
+
+
+def savings_exists(db, uid):
+    return db.execute("SELECT 1 FROM savings_wallets WHERE user_id = ?", (uid,)).fetchone() is not None
+
+
+def open_savings(db, uid):
+    return db.execute("INSERT INTO savings_wallets(user_id, created_at) VALUES (?, ?) ON CONFLICT(user_id) DO NOTHING",
+                      (uid, timestamp())).rowcount == 1

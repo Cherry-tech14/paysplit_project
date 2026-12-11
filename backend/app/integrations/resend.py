@@ -3,11 +3,15 @@ from ..validation import AppError
 
 
 def send_receipt(settings, recipient, subject, message, split_id):
+    return send_email(settings, recipient, subject, message, "paysplit-receipt-" + split_id)
+
+
+def send_email(settings, recipient, subject, message, idempotency_key):
     if not settings.resend_key or not settings.email_from:
         raise AppError(503, "Email receipts need a configured sender.")
     result = request_json(
         "https://api.resend.com/emails",
-        {"Authorization": "Bearer " + settings.resend_key, "Idempotency-Key": "paysplit-receipt-" + split_id},
+        {"Authorization": "Bearer " + settings.resend_key, "Idempotency-Key": idempotency_key},
         {"from": settings.email_from, "to": [recipient], "subject": subject, "text": message},
     )
     if not result.get("id"):

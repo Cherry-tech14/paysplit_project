@@ -10,6 +10,15 @@ export function element(tag, text) {
   return node;
 }
 
+export function downloadFile(filename, mediaType, contents) {
+  const url = URL.createObjectURL(new Blob(contents, { type: mediaType }));
+  const link = element("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function feedback(message, error = false) {
   const notice = byId("feedback");
   notice.textContent = message;
@@ -26,12 +35,20 @@ export async function api(path, method = "GET", data) {
   const token = localStorage.getItem(sessionKey);
   if (token) headers.Authorization = "Bearer " + token;
   if (data !== undefined) headers["Content-Type"] = "application/json";
-  const response = await fetch("/api" + path, { method, headers, body: JSON.stringify(data) });
+  let response;
+  try {
+    response = await fetch("/api" + path, { method, headers, body: JSON.stringify(data) });
+  } catch {
+    throw new Error("Could not connect to PaySplit. Try again.");
+  }
   if (response.status === 401 && document.body.hasAttribute("data-private")) {
     localStorage.removeItem(sessionKey);
+    if (token) sessionStorage.setItem("paysplit_flash", "Your session ended. Sign in again to continue.");
     loginRedirect();
   }
-  const result = await response.json();
+  const result = await response.json().catch(() => {
+    throw new Error("PaySplit returned an unexpected response. Try again.");
+  });
   if (!response.ok) {
     const error = new Error(result.error || "Request failed. Try again.");
     error.code = result.code;
@@ -59,15 +76,28 @@ export function onForm(id, submit) {
   });
 }
 
-export function afterSave(message) {
+export function afterSave(message, redirect) {
   sessionStorage.setItem("paysplit_flash", message);
-  location.reload();
+  if (redirect) {
+    location.replace(redirect);
+  } else {
+    location.reload();
+  }
+}
+
+export function showFlash() {
+  const flash = sessionStorage.getItem("paysplit_flash");
+  if (flash) {
+    feedback(flash);
+    sessionStorage.removeItem("paysplit_flash");
+  }
 }
 
 export function workspace(state) {
   const links = [
     ["dashboard", "Dashboard"], ["beneficiaries", "Beneficiaries"], ["split-rules", "Split rules"],
-    ["transactions", "Transactions"], ["savings", "Savings"], ["settings", "Settings"], ["kyc", "Verification"]
+    ["transactions", "Transactions"], ["savings", "Savings"], ["notifications", "Notifications"],
+    ["settings", "Settings"], ["kyc", "Verification"]
   ];
   const sidebar = byId("sidebar");
   const brand = sidebar.querySelector(".brand");
@@ -80,6 +110,10 @@ export function workspace(state) {
   for (const [slug, title] of links) {
     const link = element("a", title);
     link.href = "/pages/" + slug + ".html";
+    if (slug === "notifications" && state.unreadNotifications) {
+      link.textContent += " (" + state.unreadNotifications + ")";
+      link.setAttribute("aria-label", title + ", " + state.unreadNotifications + " unread");
+    }
     if (slug === document.body.dataset.page) link.setAttribute("aria-current", "page");
     nav.append(link);
   }
@@ -89,11 +123,7 @@ export function workspace(state) {
   byId("verification-link").textContent = state.kyc
     ? (demoCheck ? "Demo check complete" : "Identity verified")
     : (demoCheck ? "Complete demo check" : "Verify identity");
-  const flash = sessionStorage.getItem("paysplit_flash");
-  if (flash) {
-    feedback(flash);
-    sessionStorage.removeItem("paysplit_flash");
-  }
+  showFlash();
 }
 
 export function listRow(title, details, value) {

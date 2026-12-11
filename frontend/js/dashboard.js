@@ -16,30 +16,30 @@ async function openWorkspace() {
   workspace(state);
   if (page === "beneficiaries") {
     const { showBeneficiaries } = await import("/js/beneficiaries.js");
-    showBeneficiaries(state);
+    await showBeneficiaries(state);
   } else if (page === "split-rules") {
     const { showSplitRules } = await import("/js/split-rules.js");
     showSplitRules(state);
   } else if (page === "transactions") {
     const { showTransactions } = await import("/js/transactions.js");
     showTransactions(state);
+  } else if (page === "notifications") {
+    const { showNotifications } = await import("/js/notifications.js");
+    await showNotifications(state);
   } else if (page === "savings") {
     const { renderTransactions } = await import("/js/transactions.js");
+    byId("savings-setup").hidden = state.hasSavingsWallet;
+    byId("savings-balance").hidden = !state.hasSavingsWallet;
+    byId("savings-allocations").hidden = !state.hasSavingsWallet;
     byId("savings-total").textContent = money(state.wallet.savings);
     renderTransactions(state.transactions.filter((t) => t.ruleType === "savings"), null, true);
+    onForm("savings-form", async () => {
+      await api("/wallets/savings", "POST");
+      afterSave("Savings wallet created.");
+    });
   } else if (page === "settings") {
-    byId("profile-name").textContent = state.user.name;
-    byId("profile-email").textContent = state.user.email;
-    byId("profile-id").textContent = state.user.id;
-    byId("auth-mode").textContent = state.features.auth;
-    byId("kyc-summary").textContent = state.kyc ? "Verification completed." : "Verification is required to run a split.";
-    byId("sign-out").onclick = async () => {
-      try {
-        await api("/logout", "POST");
-        localStorage.removeItem(sessionKey);
-        location.replace("/");
-      } catch (error) { feedback(error.message, true); }
-    };
+    const { showSettings } = await import("/js/settings.js");
+    showSettings(state);
   } else if (page === "kyc") {
     const { showVerification } = await import("/js/kyc.js");
     showVerification(state.verification);
@@ -47,11 +47,11 @@ async function openWorkspace() {
     const { renderRules } = await import("/js/split-rules.js");
     const { renderTransactions } = await import("/js/transactions.js");
     const summary = state.transactions.filter((t) => t.type !== "transfer");
-    const total = (kind) => summary.filter((t) => t.type === kind).reduce((sum, t) => sum + Math.abs(t.amount), 0);
+    const total = (kind) => summary.filter((t) => t.type === kind).reduce((sum, t) => sum + Math.abs(t.amountMinor), 0);
     byId("greeting").textContent = state.user.name + " · " + new Date().toLocaleDateString(undefined, { dateStyle: "long" });
     byId("balance").textContent = money(state.balance);
-    byId("income").textContent = money(total("payin"));
-    byId("distributed").textContent = money(total("split"));
+    byId("income").textContent = money(total("payin") / 100);
+    byId("distributed").textContent = money((total("split") - total("refund")) / 100);
     renderRules(state.rules.slice(0, 4), state.beneficiaries);
     if (state.rules.length > 4) byId("manage-rules").textContent = "View all " + state.rules.length;
     renderTransactions(summary.slice(0, 5));
@@ -81,19 +81,23 @@ async function openWorkspace() {
       }
     });
     if (checkout) {
-      byId("confirm-form").hidden = false;
-      byId("confirm-form").elements.reference.value = new URLSearchParams(location.search).get("reference")
-        || sessionStorage.getItem(pendingKey) || "";
+      const confirmForm = byId("confirm-form");
+      const params = new URLSearchParams(location.search);
+      const returnedReference = params.get("reference") || params.get("trxref");
+      confirmForm.hidden = false;
+      confirmForm.elements.reference.value = returnedReference || sessionStorage.getItem(pendingKey) || "";
       onForm("confirm-form", async (data) => {
+        feedback("Checking your payment…");
         const result = await api("/payments/confirm", "POST", data);
         sessionStorage.removeItem(pendingKey);
         history.replaceState(null, "", location.pathname);
         const message = {
-          completed: "Payment confirmed. The salary split for this cycle is complete.",
+          completed: "Payment confirmed. The salary split for this cycle is recorded.",
           pending: "Payment confirmed. Salary split queued."
         }[result.salarySplit?.status];
         afterSave(message || "Payment confirmed.");
       });
+      if (returnedReference) confirmForm.requestSubmit();
     }
   }
 }
@@ -118,9 +122,12 @@ function drawChart(rows, element, money) {
     return { key: date.toISOString().slice(0, 7), label: date.toLocaleString(undefined, { month: "short", timeZone: "UTC" }),
              payin: 0, split: 0 };
   });
+  const splitDates = new Map(rows.filter((row) => row.type === "split").map((row) => [row.id, row.createdAt]));
   for (const row of rows) {
-    const month = months.find((m) => m.key === row.createdAt.slice(0, 7));
-    if (month && (row.type === "payin" || row.type === "split")) month[row.type] += Math.abs(row.amount);
+    const date = row.type === "refund" ? splitDates.get(row.splitId) || row.createdAt : row.createdAt;
+    const month = months.find((m) => m.key === date.slice(0, 7));
+    if (month && (row.type === "payin" || row.type === "split")) month[row.type] += Math.abs(row.amountMinor);
+    if (month && row.type === "refund") month.split -= Math.abs(row.amountMinor);
   }
   const max = Math.max(...months.flatMap((m) => [m.payin, m.split]));
   document.getElementById("chart-empty").hidden = max > 0;
@@ -132,7 +139,7 @@ function drawChart(rows, element, money) {
     group.className = "chart-group";
     const bars = element("div");
     bars.className = "chart-bars";
-    const caption = month.label + ": income " + money(month.payin) + ", distributed " + money(month.split);
+    const caption = month.label + ": income " + money(month.payin / 100) + ", distributed " + money(month.split / 100);
     group.title = caption;
     group.setAttribute("role", "img");
     group.setAttribute("aria-label", caption);

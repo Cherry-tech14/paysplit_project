@@ -9,10 +9,25 @@ from urllib.error import HTTPError
 from backend.app.database import connect
 from backend.app.integrations.http_client import ProviderRejection
 from backend.app.main import dispatch
+from backend.app.models.user import SESSION_LIFETIME
 from backend.tests.support import ApiCase
 
 
 class AuthTests(ApiCase):
+    def test_sessions_expire_and_signing_in_replaces_expired_access(self):
+        with patch("backend.app.models.user.time.time", return_value=1_800_000_000) as clock:
+            self.register()
+            old_token = self.token
+            clock.return_value += SESSION_LIFETIME - 1
+            self.assertEqual(self.call("GET", "/api/me")[0], 200)
+            clock.return_value += 1
+            self.assertEqual(self.call("GET", "/api/me")[0], 401)
+            self.token = self.post("/api/login", {"email": "tester@example.test", "password": "test-password-123"}, 200)["token"]
+            self.assertNotEqual(self.token, old_token)
+            self.assertEqual(self.call("GET", "/api/me")[0], 200)
+        with connect(self.settings.database) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], 1)
+
     def test_registration_login_logout_and_validation(self):
         self.assertEqual(self.call("GET", "/api/me")[0], 401)
         self.post("/api/register", {"email": "missing-at", "password": "short"}, 400)

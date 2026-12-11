@@ -69,6 +69,7 @@ class VerificationTests(ApiCase):
         remote.return_value = self.decision
         for _ in range(2):
             self.assertTrue(self.post("/api/kyc/refresh", expected=200)["kyc"])
+        self.assertEqual([notice["title"] for notice in self.call("GET", "/api/notifications")[1]], ["Verification approved"])
         self.assertEqual(self.post("/api/split", self.split)["balance"], 90)
         self.post("/api/split", self.split, 409)
         # A provider revision after approval applies before another debit, even without a browser refresh.

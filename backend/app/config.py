@@ -11,14 +11,14 @@ class Settings:
     database: Path
     port: int = 3000
     supabase_url: str = ""
-    supabase_key: str = ""
-    paystack_key: str = ""
+    supabase_key: str = field(default="", repr=False)
+    paystack_key: str = field(default="", repr=False)
     checkout_return_url: str = ""
     dojah_app_id: str = ""
-    dojah_key: str = ""
+    dojah_key: str = field(default="", repr=False)
     dojah_public_key: str = ""
     dojah_widget: str = ""
-    resend_key: str = ""
+    resend_key: str = field(default="", repr=False)
     email_from: str = ""
     ninja_configured: bool = False
     didit_key: str = field(default="", repr=False)

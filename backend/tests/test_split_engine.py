@@ -73,6 +73,33 @@ class SplitTests(ApiCase):
         self.assertEqual(len(self.state()["transactions"]), 1)
         self.assertEqual(self.state()["balance"], 100.05)
 
+    def test_equal_percentage_rules_split_an_odd_kobo_exactly(self):
+        self.post("/api/kyc/demo-verify", expected=200)
+        self.post("/api/rules", {"type": "percent", "name": "First", "value": 50})
+        self.post("/api/rules", {"type": "percent", "name": "Second", "value": 50})
+        result = self.post("/api/split", self.cycle)
+        self.assertEqual((result["distributed"], result["remaining"], result["balance"]), (100.05, 0, 0))
+        receipt = self.call("GET", "/api/receipts/" + result["splitId"])[1]
+        self.assertEqual([row["amountMinor"] for row in receipt["allocations"]], [-5003, -5002])
+
+    def test_fractional_over_allocation_is_rejected_before_rounding(self):
+        self.post("/api/kyc/demo-verify", expected=200)
+        self.post("/api/rules", {"type": "percent", "name": "Full salary", "value": 100})
+        self.post("/api/rules", {"type": "percent", "name": "Fraction of a kobo", "value": 0.01})
+        self.post("/api/split", {"amount": "0.01", "cycle": "fractional"}, 400)
+        self.assertEqual(self.state()["balance"], 100.05)
+
+    def test_priority_resolves_even_fractional_shares(self):
+        self.post("/api/kyc/demo-verify", expected=200)
+        rule = {"type": "percent", "name": "Later", "value": 50}
+        self.post("/api/rules", {**rule, "priority": 1000}, 400)
+        self.post("/api/rules", rule)
+        self.post("/api/rules", {**rule, "name": "Earlier", "priority": "1"})
+        result = self.post("/api/split", self.cycle)
+        receipt = self.call("GET", "/api/receipts/" + result["splitId"])[1]
+        self.assertEqual([(row["description"], row["amountMinor"]) for row in receipt["allocations"]],
+                         [("Earlier", -5003), ("Later", -5002)])
+
     def test_failed_allocation_rolls_back_the_entire_split(self):
         self.post("/api/kyc/demo-verify", expected=200)
         self.post("/api/rules", {"type": "fixed", "name": "Bills", "value": 10})

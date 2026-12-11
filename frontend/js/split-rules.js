@@ -63,7 +63,7 @@ export function showSplitRules(state) {
   form.elements.type.onchange();
   onForm("rule-form", async (data) => {
     await api("/rules", "POST", {
-      name: data.ruleLabel, type: data.type, value: data.value,
+      name: data.ruleLabel, type: data.type, value: data.value, priority: data.priority,
       beneficiaryId: data.type === "savings" ? null : data.beneficiaryId
     });
     afterSave("Rule saved.");
@@ -72,6 +72,11 @@ export function showSplitRules(state) {
   byId("split-form").elements.cycle.value = new Date().toISOString().slice(0, 7);
   onForm("split-form", async (data) => {
     const result = await api("/split", "POST", data);
-    afterSave("Split completed. " + money(result.distributed) + " distributed.");
+    const message = {
+      pending: "Split recorded. Paystack payouts are pending.",
+      partial: "Split partially completed. Failed payouts returned to collection.",
+      failed: "Payouts failed. Funds returned to collection."
+    }[result.status];
+    afterSave(message || "Split completed. " + money(result.distributed) + " distributed.");
   });
 }

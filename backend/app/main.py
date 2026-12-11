@@ -6,6 +6,8 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Event, Lock, Thread
+from time import monotonic
 from urllib.parse import unquote, urlsplit
 
 if not __package__:  # Also support python3 backend/app/main.py from a checkout.
@@ -15,12 +17,16 @@ if not __package__:  # Also support python3 backend/app/main.py from a checkout.
 
 from .config import FRONTEND, Settings
 from .database import connect, initialize, transaction
+from .integrations import paystack
 from .models.user import session_user
 from .routes import ROUTES
+from .services import payment_service, payout_service
 from .services.kyc_service import receive
+from .tasks.scheduled_splits import run_periodically
 from .validation import AppError
 
 PUBLIC = {("POST", "/api/register"), ("POST", "/api/login"), ("POST", "/api/resend-confirmation")}
+RATE_LIMITED = PUBLIC | {("POST", "/api/kyc/start"), ("POST", "/api/payments/checkout")}
 ASSETS = {
     "/": "index.html",
     "/pages/login.html": "index.html",
@@ -54,6 +60,16 @@ def dispatch(settings, method, path, headers, raw=b""):
     if (method, path) == ("POST", "/api/kyc/webhook"):
         with connect(settings.database) as db:
             return 200, receive(db, settings, raw, headers.get("X-Dojah-Signature", ""))
+    if (method, path) == ("POST", "/api/payments/webhook"):
+        event = paystack.webhook_event(settings, raw, headers.get("X-Paystack-Signature", ""))
+        if event:
+            kind, reference = event
+            with connect(settings.database) as db:
+                if kind == "charge.success":
+                    payment_service.receive_checkout(db, settings, reference)
+                else:
+                    payout_service.receive(db, settings, reference)
+        return 200, {"ok": True}
     route = method, path
     resource_id = ""
     if route not in ROUTES:
@@ -69,15 +85,33 @@ def dispatch(settings, method, path, headers, raw=b""):
         raise AppError(400, "Expected a JSON object.")
     auth_header = headers.get("Authorization", "")
     token = auth_header[7:] if auth_header.startswith("Bearer ") else ""
-    with connect(settings.database) as db, (transaction(db, write=False) if method == "GET" else nullcontext()):
+    consistent_read = method == "GET" and path != "/api/banks"
+    with connect(settings.database) as db, (transaction(db, write=False) if consistent_read else nullcontext()):
         actor = session_user(db, token) if token else None
         if route not in PUBLIC and actor is None:
             raise AppError(401, "Sign in to continue.")
         return ROUTES[route](Request(settings, db, data, token, actor, resource_id))
 
 
+class RequestLimit:
+    def __init__(self):
+        self.lock = Lock()
+        self.window = None
+        self.counts = {}
+
+    def allow(self, key):
+        with self.lock:
+            window = int(monotonic() // 60)
+            if window != self.window:
+                self.counts.clear()
+                self.window = window
+            self.counts[key] = self.counts.get(key, 0) + 1
+            return self.counts[key] <= 20
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "PaySplit/1.0"
+    request_limit = RequestLimit()
 
     def log_message(self, *_args):
         pass
@@ -88,6 +122,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         self.wfile.write(content)
 
@@ -104,6 +140,8 @@ class Handler(BaseHTTPRequestHandler):
             path = unquote(urlsplit(self.path).path)
             if not path.startswith("/api/") and self.command == "GET":
                 return self.serve_static(path)
+            if (self.command, path) in RATE_LIMITED and not self.request_limit.allow((self.client_address[0], path)):
+                raise AppError(429, "Too many requests. Wait a minute and try again.")
             try:
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
@@ -129,8 +167,14 @@ def serve():
     initialize(settings.database)
     with ThreadingHTTPServer(("0.0.0.0", settings.port), Handler) as server:
         server.settings = settings
+        stop = Event()
+        if settings.paystack_key or (settings.resend_key and settings.email_from):
+            Thread(target=run_periodically, args=(settings, stop), name="paysplit-jobs", daemon=True).start()
         print(f"PaySplit running at http://localhost:{server.server_port}", flush=True)
-        server.serve_forever()
+        try:
+            server.serve_forever()
+        finally:
+            stop.set()
 
 
 if __name__ == "__main__":

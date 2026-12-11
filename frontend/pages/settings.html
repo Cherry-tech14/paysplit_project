@@ -20,8 +20,24 @@
       <section class="card"><h2>Personal account</h2>
         <dl><dt>Name</dt><dd id="profile-name">—</dd><dt>Email address</dt><dd id="profile-email">—</dd><dt>Account ID</dt><dd id="profile-id">—</dd><dt>Authentication</dt><dd id="auth-mode">—</dd></dl>
         <button id="sign-out" class="secondary">Sign out</button>
+        <button type="button" id="export-account" class="secondary" disabled>Download account data</button>
       </section>
       <section class="card"><h2>Identity verification</h2><p id="kyc-summary"></p><a class="button secondary" href="/pages/kyc.html">View verification</a></section>
+      <section class="card" aria-labelledby="account-deletion-heading">
+        <h2 id="account-deletion-heading">Account deletion</h2>
+        <button type="button" class="danger" id="delete-account" disabled>Delete account</button>
+      </section>
+      <dialog id="delete-account-dialog" aria-labelledby="delete-account-title" aria-describedby="delete-account-description">
+        <h2 id="delete-account-title">Delete your PaySplit account?</h2>
+        <p id="delete-account-description">This permanently deletes your profile, saved beneficiaries, rules, verification records, and test wallet history from PaySplit. It signs you out on all devices.</p>
+        <p class="dialog-error" id="delete-account-error" role="alert" hidden></p>
+        <form id="delete-account-form" method="dialog">
+          <div class="dialog-actions">
+            <button type="button" class="secondary" id="cancel-delete-account" autofocus>Cancel</button>
+            <button type="submit" class="danger" id="confirm-delete-account">Delete account</button>
+          </div>
+        </form>
+      </dialog>
     </main>
   </div>
 </body>

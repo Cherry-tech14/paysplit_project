@@ -1,12 +1,33 @@
 """Run pending salary splits or a single pay cycle using the same checks as the API."""
 import argparse
 import json
+import logging
 
 from ..config import Settings
 from ..database import connect, initialize
+from ..services import notification_service, payout_service
 from ..services.salary_splits import run_pending
 from ..services.split_engine import run
 from ..validation import AppError, split_fields
+
+
+def process_pending(db, settings):
+    result = run_pending(db, settings)
+    if settings.paystack_key:
+        result["payouts"] = payout_service.process_pending(db, settings)
+    if settings.resend_key and settings.email_from:
+        result["emailsSent"] = notification_service.deliver_pending(db, settings)
+    return result
+
+
+def run_periodically(settings, stop, interval=30):
+    while not stop.is_set():
+        try:
+            with connect(settings.database) as db:
+                process_pending(db, settings)
+        except Exception:
+            logging.exception("Could not process pending PaySplit jobs")
+        stop.wait(interval)
 
 
 def main():
@@ -28,7 +49,7 @@ def main():
         data["cycle"] = args.cycle
     try:
         with connect(settings.database) as db:
-            result = run_pending(db, settings) if args.pending else run(db, settings, args.user_id, *split_fields(data))
+            result = process_pending(db, settings) if args.pending else run(db, settings, args.user_id, *split_fields(data))
     except AppError as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result))

@@ -17,8 +17,13 @@
       <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
       <h1>Savings</h1>
       <p id="feedback" role="status" aria-live="polite"></p>
-      <section class="card balance-card"><h2>Total allocated to savings</h2><strong class="amount" id="savings-total">—</strong></section>
-      <section class="card"><div class="section-head"><h2>Savings allocations</h2><a href="/pages/split-rules.html">Manage rules</a></div><div class="table-wrap"><table><caption>Completed savings allocations</caption><thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Status</th></tr></thead><tbody id="activities"></tbody></table></div></section>
+      <section class="card" id="savings-setup" hidden>
+        <h2>Open a savings wallet</h2>
+        <p>Your savings rules set aside part of each salary in this wallet.</p>
+        <form id="savings-form" method="post"><button type="submit" disabled>Create savings wallet</button></form>
+      </section>
+      <section class="card balance-card" id="savings-balance" hidden><h2>Total allocated to savings</h2><strong class="amount" id="savings-total">—</strong></section>
+      <section class="card" id="savings-allocations" hidden><div class="section-head"><h2>Savings allocations</h2><a href="/pages/split-rules.html">Manage rules</a></div><div class="table-wrap"><table><caption>Completed savings allocations</caption><thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Status</th></tr></thead><tbody id="activities"></tbody></table></div></section>
     </main>
   </div>
 </body>

@@ -28,6 +28,8 @@
             <a id="rule-add-beneficiary" href="/pages/beneficiaries.html" hidden>Add a beneficiary</a>
             <label><span id="value-label">Amount (NGN)</span><input name="value" type="number" min="0.01" step="0.01" required></label>
             <label>Rule label (optional)<input name="ruleLabel" maxlength="80" autocomplete="off" placeholder="Uses the beneficiary’s name"></label>
+            <label>Priority <input name="priority" type="number" value="100" min="1" max="999" step="1" required aria-describedby="rule-priority-help"></label>
+            <small id="rule-priority-help">Lower numbers run first.</small>
             <button disabled>Add rule</button>
           </form>
         </section>

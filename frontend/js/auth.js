@@ -1,10 +1,10 @@
-import { api, byId, feedback, onForm, sessionKey } from "./api.js";
+import { api, byId, feedback, onForm, sessionKey, showFlash } from "./api.js";
 
 function destination() {
   const next = new URLSearchParams(location.search).get("next");
   if (next?.startsWith("/pages/")) {
     const url = new URL(next, location.origin);
-    const pages = /^\/pages\/(dashboard|beneficiaries|split-rules|transactions|savings|settings|kyc)\.html$/;
+    const pages = /^\/pages\/(dashboard|beneficiaries|split-rules|transactions|savings|notifications|settings|kyc)\.html$/;
     if (url.origin === location.origin && pages.test(url.pathname)) return url.pathname + url.search + url.hash;
   }
   return "/pages/dashboard.html";
@@ -14,6 +14,7 @@ const registering = document.body.dataset.page === "register";
 if (localStorage.getItem(sessionKey)) {
   location.replace(destination());
 } else {
+  if (!registering) showFlash();
   const resend = byId("resend-confirmation");
   const emailInput = byId("account-form").elements.email;
   resend.addEventListener("click", async () => {

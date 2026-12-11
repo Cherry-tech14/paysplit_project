@@ -1,11 +1,12 @@
 import subprocess
+import sqlite3
 import sys
 from dataclasses import replace
 from unittest.mock import patch
 
 from backend.app.config import BACKEND
 from backend.app.database import connect, initialize
-from backend.app.models.wallet import summary
+from backend.app.models.wallet import savings_exists, summary
 from backend.tests.support import ApiCase
 
 
@@ -25,6 +26,14 @@ class LedgerTests(ApiCase):
         with connect(path) as db:
             self.assertEqual(summary(db, "u"), {"balance": 10.0, "savings": 5.0, "currency": "NGN"})
             self.assertEqual(db.execute("SELECT COUNT(*) FROM transactions").fetchone()[0], 3)
+            self.assertTrue(savings_exists(db, "u"))
+            self.assertEqual(db.execute("SELECT value_minor FROM rules WHERE id = 'r'").fetchone()[0], 500)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM ledger_postings").fetchone()[0], 6)
+            self.assertEqual(db.execute("""SELECT transaction_id FROM ledger_postings GROUP BY transaction_id
+                                          HAVING SUM(amount_minor) <> 0 OR COUNT(*) <> 2""").fetchall(), [])
+            self.assertEqual(db.execute("SELECT typeof(amount_minor) FROM transactions WHERE id = 't'").fetchone()[0], "integer")
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "immutable"):
+                db.execute("UPDATE transactions SET amount_minor = -200 WHERE id = 't'")
 
     @patch("backend.app.integrations.resend.request_json", return_value={"id": "email-1"})
     def test_receipt_is_scoped_and_can_be_emailed(self, remote):

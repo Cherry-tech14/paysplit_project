@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from ..database import transaction
 from ..models.transaction import split_id_for_cycle
 from ..validation import AppError, major_units, timestamp
-from . import split_engine
+from . import notification_service, split_engine
 
 
 PENDING_JOBS = """
@@ -17,11 +17,14 @@ PENDING_JOBS = """
 
 def enqueue(db, uid, cycle, reference, amount_minor):
     """Keep the first confirmed salary for the cycle in the pay-in transaction."""
-    db.execute(
+    created = db.execute(
         """INSERT INTO salary_split_jobs(user_id, cycle, reference, amount_minor) VALUES (?, ?, ?, ?)
            ON CONFLICT(user_id, cycle) DO NOTHING""",
         (uid, cycle, reference, amount_minor),
-    )
+    ).rowcount
+    if created:
+        notification_service.record(db, uid, "salary-queued-" + reference, "Salary split queued",
+                                    f"Your salary payment for {cycle} is confirmed and queued for splitting.")
     return db.execute(
         "SELECT * FROM salary_split_jobs WHERE user_id = ? AND cycle = ?", (uid, cycle)
     ).fetchone()
@@ -32,7 +35,7 @@ def run_job(db, settings, job):
     split_id = split_id_for_cycle(db, uid, cycle)
     if not split_id:
         try:
-            split_id = split_engine.run(db, settings, uid, job["amount_minor"], cycle)["splitId"]
+            split_id = split_engine.run(db, settings, uid, job["amount_minor"], cycle, source="scheduled")["splitId"]
         except AppError as error:
             # A concurrent confirmation or a manual run may have completed the cycle.
             with transaction(db):
@@ -42,6 +45,9 @@ def run_job(db, settings, job):
                         "UPDATE salary_split_jobs SET last_error = ? WHERE user_id = ? AND cycle = ?",
                         (str(error), uid, cycle),
                     )
+                    if error.code == "insufficient_funds":
+                        notification_service.record(db, uid, "salary-insufficient-" + job["reference"],
+                                                    "Salary split waiting for funds", str(error))
                     return {"status": "pending", "cycle": cycle, "message": str(error)}
     return {"status": "completed", "cycle": cycle, "splitId": split_id}
 

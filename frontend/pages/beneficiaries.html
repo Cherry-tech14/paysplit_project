@@ -19,12 +19,18 @@
       <p id="feedback" role="status" aria-live="polite"></p>
       <div class="columns">
         <section class="card"><h2>Saved beneficiaries</h2><ul id="beneficiary-list" class="rows"></ul></section>
-        <section class="card"><h2>Add a beneficiary</h2>
+        <section class="card"><h2 id="beneficiary-form-heading">Add a beneficiary</h2>
           <form method="post" id="beneficiary-form">
             <label>Full name<input name="name" maxlength="80" autocomplete="off" required></label>
-            <label>Bank name<input name="bank" maxlength="80" required></label>
-            <label>Account number<input name="account" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" minlength="10" required></label>
-            <small>PaySplit keeps only the last four digits.</small><button disabled>Save beneficiary</button>
+            <label class="checkbox" id="new-payout-option" hidden><input name="linkPayout" type="checkbox" disabled> Link for Paystack test payouts</label>
+            <label id="bank-name-field">Bank name<input name="bank" maxlength="80" required></label>
+            <label id="bank-code-field" hidden>Bank
+              <select name="bankCode" required disabled><option value="">Choose a bank</option></select>
+            </label>
+            <label>Account number<input name="account" autocomplete="off" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" minlength="10" required></label>
+            <small id="beneficiary-form-help">PaySplit keeps only the last four digits.</small>
+            <button id="save-beneficiary" disabled>Save beneficiary</button>
+            <button class="secondary" type="button" id="cancel-payout-link" hidden>Cancel</button>
           </form>
         </section>
       </div>

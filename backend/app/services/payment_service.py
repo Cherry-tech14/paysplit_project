@@ -28,13 +28,31 @@ def confirm_checkout(req, reference):
                          (reference, req.uid)).fetchone()
     if not row:
         raise AppError(404, "Checkout not found for this account.")
-    amount, cycle = row["amount_minor"], row["salary_cycle"]
-    paystack.verify(req.settings, reference, req.user["email"], amount)
-    with transaction(req.db):
-        result = credit(req.db, req.uid, amount, reference)
-        if not cycle:
-            return result
-        job = salary_splits.enqueue(req.db, req.uid, cycle, reference, amount)
-    result["salarySplit"] = salary_splits.run_job(req.db, req.settings, job)
-    result["balance"] = major_units(wallet.balance_minor(req.db, req.uid))
+    result, job = settle_checkout(req.db, req.settings, req.uid, req.user["email"], reference, row)
+    if result is None:
+        raise AppError(404, "Checkout not found for this account.")
+    if job:
+        result["salarySplit"] = salary_splits.run_job(req.db, req.settings, job)
+        result["balance"] = major_units(wallet.balance_minor(req.db, req.uid))
     return result
+
+
+def settle_checkout(db, settings, uid, email, reference, row):
+    amount, cycle = row["amount_minor"], row["salary_cycle"]
+    paystack.verify(settings, reference, email, amount)
+    with transaction(db):
+        if not db.execute("SELECT 1 FROM checkout_intents WHERE reference = ? AND user_id = ?",
+                          (reference, uid)).fetchone():
+            return None, None
+        result = credit(db, uid, amount, reference)
+        job = salary_splits.enqueue(db, uid, cycle, reference, amount) if cycle else None
+        return result, job
+
+
+def receive_checkout(db, settings, reference):
+    row = db.execute(
+        """SELECT c.amount_minor, c.salary_cycle, c.user_id, u.email FROM checkout_intents c
+           JOIN users u ON u.id = c.user_id WHERE c.reference = ?""", (reference,)
+    ).fetchone()
+    if row:
+        settle_checkout(db, settings, row["user_id"], row["email"], reference, row)

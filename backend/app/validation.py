@@ -66,13 +66,24 @@ def credentials(data, registering):
     return name, email, password
 
 
-def beneficiary_fields(data):
-    name = text_field(data, "name", "beneficiary name", 80)
-    bank = text_field(data, "bank", "bank name", 80)
+def account_number(data):
     account = text_field(data, "account", "bank account number", 10)
     if len(account) != 10 or not account.isascii() or not account.isdigit():
         raise AppError(400, "Enter a 10-digit bank account number.")
-    return name, bank, account
+    return account
+
+
+def bank_code(data):
+    code = text_field(data, "bankCode", "bank selection", 16)
+    if not code.isascii() or not code.isdigit():
+        raise AppError(400, "Choose a bank from the list.")
+    return code
+
+
+def beneficiary_fields(data):
+    name = text_field(data, "name", "beneficiary name", 80)
+    bank = text_field(data, "bank", "bank name", 80)
+    return name, bank, account_number(data)
 
 
 def rule_fields(data):
@@ -82,7 +93,10 @@ def rule_fields(data):
     name = text_field(data, "name", "rule name", 80)
     value = minor_units(data.get("value"), "rule value", 100 if kind == "percent" else 1_000_000_000_000)
     destination = text_field({"destination": data.get("destination") or "Savings"}, "destination", "destination")
-    return name, kind, major_units(value), destination
+    priority = str(data.get("priority", 100))
+    if len(priority) > 3 or not priority.isascii() or not priority.isdigit() or int(priority) == 0:
+        raise AppError(400, "Enter a whole-number priority between 1 and 999.")
+    return name, kind, value, destination, int(priority)
 
 
 def payin_fields(data):

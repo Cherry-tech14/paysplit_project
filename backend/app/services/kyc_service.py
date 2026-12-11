@@ -2,7 +2,9 @@ import secrets
 
 from ..database import transaction
 from ..integrations import didit, dojah
+from ..models import audit
 from ..validation import AppError, timestamp
+from . import notification_service
 
 
 def setup_issue(settings):
@@ -62,10 +64,12 @@ def verified(db, uid, settings):
 
 
 def demo_verify(db, uid, settings):
-    if status(db, uid, settings)["mode"] != "demo":
-        raise AppError(403, "Complete the Nigerian ID and liveness checks with the configured provider.")
-    db.execute("UPDATE users SET kyc = 1 WHERE id = ?", (uid,))
-    return status(db, uid, settings)
+    with transaction(db):
+        if status(db, uid, settings)["mode"] != "demo":
+            raise AppError(403, "Complete the Nigerian ID and liveness checks with the configured provider.")
+        if db.execute("UPDATE users SET kyc = 1 WHERE id = ? AND kyc = 0", (uid,)).rowcount:
+            audit.record(db, uid, "verification_demo_complete")
+        return status(db, uid, settings)
 
 
 def save_request(db, uid, settings, reference, previous):
@@ -91,6 +95,9 @@ def sync_didit(db, uid, settings, row):
             if (not now or now["reference"] != row["reference"]
                     or (now["status"], now["identity_passed"], now["liveness_passed"]) != decision):
                 raise AppError(409, "Verification changed during this request. Refresh your status and try again.")
+        elif row["status"] != decision[0]:
+            audit.record(db, uid, "verification_" + decision[0])
+            notification_service.verification_result(db, uid, row["reference"], decision[0])
         return status(db, uid, settings), url
 
 
@@ -148,7 +155,13 @@ def receive(db, settings, raw, signature):
     event = dojah.verification_event(settings, raw, signature)
     if event:
         reference, verdict, identity, liveness = event
-        db.execute("""UPDATE kyc_checks SET status = ?, identity_passed = ?, liveness_passed = ?, updated_at = ?
-                      WHERE provider = 'dojah' AND workflow = ? AND reference = ? AND status = 'pending'""",
-                   (verdict, identity, liveness, timestamp(), settings.dojah_widget, reference))
+        with transaction(db):
+            check = db.execute(
+                """UPDATE kyc_checks SET status = ?, identity_passed = ?, liveness_passed = ?, updated_at = ?
+                   WHERE provider = 'dojah' AND workflow = ? AND reference = ? AND status = 'pending' RETURNING user_id""",
+                (verdict, identity, liveness, timestamp(), settings.dojah_widget, reference),
+            ).fetchone()
+            if check:
+                audit.record(db, check["user_id"], "verification_" + verdict)
+                notification_service.verification_result(db, check["user_id"], reference, verdict)
     return {"ok": True}

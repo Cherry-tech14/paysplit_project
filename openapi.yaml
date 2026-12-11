@@ -1,0 +1,305 @@
+openapi: 3.1.0
+info:
+  title: PaySplit API
+  version: 1.0.0
+  description: PaySplit manages salary splits and wallets in NGN using demo or sandbox providers.
+servers:
+  - url: /api
+security:
+  - session: []
+paths:
+  /health:
+    get:
+      summary: Check availability and payment mode
+      security: []
+      responses: &ok
+        '200': { description: Successful response }
+        default: { $ref: '#/components/responses/Error' }
+  /register:
+    post:
+      summary: Register an account
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Credentials' }
+      responses: &auth
+        '200':
+          description: Session token and profile, or a confirmationRequired flag for Supabase signup
+        default: { $ref: '#/components/responses/Error' }
+  /login:
+    post:
+      summary: Sign in and obtain a session token
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Credentials' }
+      responses: *auth
+  /resend-confirmation:
+    post:
+      summary: Request another Supabase email confirmation
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses: *ok
+  /logout:
+    post:
+      summary: Revoke the current session
+      responses: *ok
+  /account:
+    delete:
+      summary: Delete the current PaySplit account and revoke its sessions
+      responses:
+        '200': { description: Account deleted }
+        '409': { description: Payout check in progress }
+        default: { $ref: '#/components/responses/Error' }
+  /account/export:
+    get:
+      summary: Export the current account's activity, settings and audit events
+      responses: *ok
+  /me:
+    get:
+      summary: Get profile, KYC, wallets, split rules, history and upcoming cycle
+      responses: *ok
+  /wallets:
+    get:
+      summary: Get collection and savings balances in naira
+      responses: *ok
+  /wallets/savings:
+    post:
+      summary: Open a savings wallet for the current account
+      responses:
+        '200': { description: Wallet already exists }
+        '201': { description: Wallet created }
+        default: { $ref: '#/components/responses/Error' }
+  /beneficiaries:
+    get:
+      summary: List saved beneficiaries with masked account numbers
+      responses: *ok
+    post:
+      summary: Save a beneficiary and optionally link a Paystack test recipient
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, account]
+              properties:
+                name: { type: string, maxLength: 80 }
+                account: { type: string, pattern: '^[0-9]{10}$' }
+                bank: { type: string, maxLength: 80 }
+                bankCode: { type: string, pattern: '^[0-9]{1,16}$' }
+              anyOf:
+                - required: [bankCode]
+                - required: [bank]
+      responses: &created
+        '201': { description: Created successfully }
+        default: { $ref: '#/components/responses/Error' }
+  /beneficiaries/link:
+    post:
+      summary: Link a saved beneficiary to a Paystack test account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [beneficiaryId, account, bankCode]
+              properties:
+                beneficiaryId: { type: string }
+                account: { type: string, pattern: '^[0-9]{10}$' }
+                bankCode: { type: string, pattern: '^[0-9]{1,16}$' }
+      responses: *ok
+  /banks:
+    get:
+      summary: List Nigerian banks supported by Paystack Test Mode
+      responses: *ok
+  /kyc:
+    get:
+      summary: Get combined identity and liveness status
+      responses: *ok
+  /kyc/start:
+    post:
+      summary: Start or resume provider verification
+      responses: *ok
+  /kyc/refresh:
+    post:
+      summary: Refresh the verification decision
+      responses: *ok
+  /kyc/demo-verify:
+    post:
+      summary: Complete verification in local demo mode
+      responses: *ok
+  /kyc/webhook:
+    post:
+      summary: Receive a signed Dojah verification result
+      security: []
+      parameters:
+        - { name: X-Dojah-Signature, in: header, required: true, schema: { type: string } }
+      responses: *ok
+  /rules:
+    get:
+      summary: List split rules in execution order
+      responses: *ok
+    post:
+      summary: Save a fixed amount, percentage or savings rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, value]
+              properties:
+                type: { enum: [fixed, percent, savings] }
+                value: { $ref: '#/components/schemas/Amount' }
+                beneficiaryId: { type: [string, 'null'] }
+                name: { type: string, maxLength: 80 }
+                destination: { type: string, maxLength: 100 }
+                priority: { type: [integer, string], default: 100, description: Number from 1 to 999. Lower values run first. }
+      responses: *created
+  /rules/{id}:
+    parameters: &id
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: Remove a rule owned by the current account
+      responses: *ok
+  /split:
+    post:
+      summary: Run the active rules for a funded and verified account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { $ref: '#/components/schemas/Amount' }
+                cycle: { type: string, maxLength: 40, description: Defaults to the current UTC month. }
+      responses:
+        '201': { description: Split recorded with allocation and payout status }
+        '409': { description: The account already has a split for this pay cycle }
+        default: { $ref: '#/components/responses/Error' }
+  /pay-in:
+    post:
+      summary: Record a simulated deposit in demo mode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { $ref: '#/components/schemas/Amount' }
+                reference: { type: string, maxLength: 120, description: Reuse this reference when retrying the same deposit. }
+      responses: &payment
+        '200': { description: Payment was already recorded }
+        '201': { description: Payment recorded }
+        default: { $ref: '#/components/responses/Error' }
+  /payments/checkout:
+    post:
+      summary: Open a Paystack test checkout for a salary deposit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { $ref: '#/components/schemas/Amount' }
+                autoSplit: { type: boolean, default: false }
+      responses: *created
+  /payments/confirm:
+    post:
+      summary: Verify a checkout before crediting its owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reference]
+              properties:
+                reference: { type: string, maxLength: 120 }
+      responses: *payment
+  /payments/webhook:
+    post:
+      summary: Reconcile a signed Paystack test payment or transfer event
+      security: []
+      parameters:
+        - { name: X-Paystack-Signature, in: header, required: true, schema: { type: string } }
+      responses: *ok
+  /payouts/refresh:
+    post:
+      summary: Verify the current account's payout statuses
+      responses: *ok
+  /transactions:
+    get:
+      summary: Get wallet movements and allocation statuses for the current account
+      description: Rows include amount in naira for display and amountMinor in integer kobo for calculations.
+      responses: *ok
+  /receipts/{id}:
+    parameters: *id
+    get:
+      summary: Get a split receipt containing the split and its allocations
+      responses: *ok
+  /receipts/email:
+    post:
+      summary: Email a split receipt to the current account holder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [splitId]
+              properties:
+                splitId: { type: string }
+      responses: *ok
+  /notifications:
+    get:
+      summary: List the most recent 50 notifications for the current account
+      responses: *ok
+  /notifications/read:
+    post:
+      summary: Mark the current account's notifications as read
+      responses: *ok
+components:
+  securitySchemes:
+    session:
+      type: http
+      scheme: bearer
+  schemas:
+    Amount:
+      type: [string, number]
+      description: Positive amount in naira or percentage points for a percentage rule. Money is stored in integer kobo.
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        code: { type: string }
+  requestBodies:
+    Credentials:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [email, password]
+            properties:
+              email: { type: string, format: email, maxLength: 254 }
+              password: { type: string, minLength: 10, maxLength: 1024 }
+              name: { type: string, maxLength: 80 }
+  responses:
+    Error:
+      description: Validation, authorization, provider or server error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
