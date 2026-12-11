@@ -1,7 +1,7 @@
 import hashlib
 import hmac
 import json
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from .http_client import ProviderRejection, request_json
 from ..validation import AppError
@@ -99,6 +99,56 @@ def verify(settings, reference, email, amount_minor):
         raise AppError(409, "This checkout has no matching successful NGN payment.")
 
 
+def dedicated_account(settings, user):
+    customer = request_data(settings, ORIGIN + "/customer", {
+        "email": user["email"], "first_name": user["first_name"], "last_name": user["last_name"], "phone": user["phone"],
+    })
+    code, customer_id = customer.get("customer_code"), customer.get("id")
+    if (not isinstance(code, str) or not code.startswith("CUS_") or type(customer_id) is not int
+            or str(customer.get("email", "")).lower() != user["email"]):
+        raise AppError(502, "Paystack returned an unexpected salary account customer.")
+    query = urlencode({"customer": customer_id, "active": "true"})
+    accounts = request_data(settings, ORIGIN + "/dedicated_account?" + query, expected=list)
+    matches = [row for row in accounts if isinstance(row, dict) and isinstance(row.get("customer"), dict)
+               and row["customer"].get("customer_code") == code and row.get("active") is True]
+    if len(matches) > 1:
+        raise AppError(409, "Paystack has multiple active accounts for this customer. Review the assignments in Test Mode.")
+    data = matches[0] if matches else request_data(settings, ORIGIN + "/dedicated_account", {
+        "customer": code, "preferred_bank": settings.paystack_dva_bank,
+    })
+    bank, assigned = data.get("bank"), data.get("customer")
+    account, name, account_id = data.get("account_number"), data.get("account_name"), data.get("id")
+    if (not isinstance(assigned, dict) or assigned.get("customer_code") != code
+            or data.get("active") is not True or data.get("assigned") is not True or data.get("currency") != "NGN"
+            or type(account_id) is not int or not isinstance(bank, dict) or not isinstance(bank.get("name"), str)
+            or not bank["name"] or not isinstance(account, str) or len(account) != 10
+            or not account.isascii() or not account.isdigit() or not isinstance(name, str) or not name):
+        raise AppError(502, "Paystack has not confirmed an active NGN salary account for this customer.")
+    return code, str(account_id), account, name, bank["name"]
+
+
+def dedicated_charge(data):
+    authorization = data.get("authorization")
+    return isinstance(authorization, dict) and (
+        authorization.get("channel") == "dedicated_nuban" or data.get("channel") == "dedicated_nuban"
+    )
+
+
+def verify_salary(settings, reference):
+    data = call(settings, "/verify/" + quote(reference, safe=""))
+    customer = data.get("customer")
+    if (not dedicated_charge(data) or data.get("domain") != "test" or data.get("status") != "success"
+            or data.get("reference") != reference or data.get("currency") != "NGN"
+            or type(data.get("amount")) is not int or not 0 < data["amount"] <= 10_000_000_000
+            or not isinstance(customer, dict) or not isinstance(customer.get("customer_code"), str)
+            or not isinstance(data["authorization"].get("receiver_bank_account_number"), str)):
+        raise AppError(409, "Paystack has no matching confirmed NGN salary deposit for this reference.")
+    fee = data.get("fees")
+    return (customer["customer_code"], data["authorization"]["receiver_bank_account_number"],
+            data["amount"], data.get("paid_at") or data.get("paidAt"),
+            fee if type(fee) is int and 0 <= fee <= data["amount"] else None)
+
+
 def banks(settings):
     rows = request_data(settings, ORIGIN + "/bank?country=nigeria&currency=NGN&type=nuban", expected=list)
     banks_by_code = {}
@@ -109,6 +159,15 @@ def banks(settings):
         if isinstance(code, str) and code.isascii() and code.isdigit() and isinstance(name, str) and name:
             banks_by_code[code] = name
     return [{"code": code, "name": name} for code, name in sorted(banks_by_code.items(), key=lambda item: item[1])]
+
+
+def resolve_account(settings, account, bank_code):
+    query = urlencode({"account_number": account, "bank_code": bank_code})
+    data = request_data(settings, ORIGIN + "/bank/resolve?" + query)
+    name = data.get("account_name")
+    if data.get("account_number") != account or not isinstance(name, str) or not name.strip() or len(name) > 120:
+        raise AppError(400, "The bank could not confirm this account. Check the selected bank and account number.")
+    return name.strip()
 
 
 def create_recipient(settings, name, account, bank_code):
@@ -136,7 +195,7 @@ def transfer_details(data, payout):
 def initiate_transfer(settings, payout):
     data = request_data(settings, ORIGIN + "/transfer", {
         "source": "balance", "amount": payout["amount_minor"], "recipient": payout["recipient_code"],
-        "currency": "NGN", "reference": payout["reference"], "reason": "PaySplit salary allocation",
+        "currency": "NGN", "reference": payout["reference"], "reason": payout["narration"] or "PaySplit salary allocation",
     })
     return transfer_details(data, payout)
 
@@ -166,6 +225,10 @@ def webhook_event(settings, raw, signature):
     ):
         return None
     data = payload.get("data")
-    if isinstance(data, dict) and data.get("domain") == "test" and isinstance(data.get("reference"), str):
-        return payload["event"], data["reference"]
+    if isinstance(data, dict) and data.get("domain") == "test":
+        reference = data.get("reference")
+        if isinstance(reference, str) and 0 < len(reference) <= 120:
+            if payload["event"] == "charge.success" and dedicated_charge(data):
+                return "salary.charge", reference
+            return payload["event"], reference
     return None

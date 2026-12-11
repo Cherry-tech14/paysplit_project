@@ -71,12 +71,12 @@ def resend_confirmation(settings, email):
     call(settings, "/resend", {"type": "signup", "email": email})
 
 
-def authenticate(settings, email, password, name=None):
+def authenticate(settings, email, password, name=None, *, profile=None):
     payload = {"email": email, "password": password}
     endpoint = "/token?grant_type=password"
     if name is not None:
         endpoint = "/signup"
-        payload["data"] = {"name": name}
+        payload["data"] = {"name": name, **(profile or {})}
     response = call(settings, endpoint, payload)
     token = response.get("access_token")
     identity = response.get("user")
@@ -88,4 +88,8 @@ def authenticate(settings, email, password, name=None):
         if name is not None:
             return None
         raise AppError(502, "Supabase did not return a sign-in session.")
+    if not settings.legacy_demo and not identity.get("email_confirmed_at"):
+        if name is not None:
+            return None
+        raise AppError(403, "Confirm your email before signing in.", "email_not_confirmed")
     return identity

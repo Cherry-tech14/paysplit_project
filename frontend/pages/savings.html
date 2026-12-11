@@ -4,26 +4,60 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#193f35">
-  <title>Savings · PaySplit</title>
+  <title>Wallets · PaySplit</title>
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/js/dashboard.js"></script>
 </head>
-<body data-page="savings" data-private>
+<body data-page="wallets" data-private>
   <a class="skip" href="#main">Skip to content</a>
   <div class="shell">
     <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
     <main id="main">
       <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
-      <h1>Savings</h1>
+      <h1>Wallets</h1>
       <p id="feedback" role="status" aria-live="polite"></p>
-      <section class="card" id="savings-setup" hidden>
-        <h2>Open a savings wallet</h2>
-        <p>Your savings rules set aside part of each salary in this wallet.</p>
-        <form id="savings-form" method="post"><button type="submit" disabled>Create savings wallet</button></form>
+      <div class="columns">
+        <section class="card">
+          <div class="section-head"><h2>Your Wallets</h2><a href="/pages/wallets.html#manage-wallet">New Wallet</a></div>
+          <ul id="wallet-list" class="rows"></ul>
+        </section>
+        <section class="card" id="manage-wallet">
+          <h2 id="wallet-title">Create a Wallet</h2>
+          <div class="destination-detail" id="wallet-detail" hidden>
+            <strong class="amount" id="wallet-balance"></strong>
+            <p id="wallet-category"></p>
+            <p id="wallet-description"></p>
+            <p id="wallet-target" hidden></p>
+            <progress id="wallet-progress" aria-label="Progress toward Wallet target" hidden></progress>
+            <p class="actions" id="wallet-rule"></p>
+            <dl id="wallet-totals"></dl>
+          </div>
+          <form method="post" id="wallet-form">
+            <label>Wallet name<input name="name" maxlength="80" autocomplete="off" required></label>
+            <label>Category<input name="category" maxlength="40" list="wallet-categories" required></label>
+            <datalist id="wallet-categories"><option>Savings</option><option>Emergency</option><option>Rent</option><option>Bills</option><option>Education</option><option>Travel</option><option>Investment</option><option>Other</option></datalist>
+            <label>Target amount (NGN, optional)<input name="target" type="number" min="0.01" step="0.01"></label>
+            <label>Description (optional)<textarea name="description" maxlength="300" rows="2"></textarea></label>
+            <div class="actions">
+              <button type="submit" disabled>Save Wallet</button>
+              <button class="secondary" type="submit" name="action" value="rule" id="wallet-save-rule" disabled>Save and create rule</button>
+            </div>
+          </form>
+        </section>
+      </div>
+      <section class="card" id="return-wallet" hidden>
+        <h2>Move money back to your salary account</h2>
+        <p id="return-wallet-status"></p>
+        <form id="wallet-return-form" method="post" hidden>
+          <label>Amount (NGN)<input name="amount" type="number" min="0.01" step="0.01" required></label>
+          <button type="submit" disabled>Review move to salary account</button>
+        </form>
       </section>
-      <section class="card balance-card" id="savings-balance" hidden><h2>Total allocated to savings</h2><strong class="amount" id="savings-total">—</strong></section>
-      <section class="card" id="savings-allocations" hidden><div class="section-head"><h2>Savings allocations</h2><a href="/pages/split-rules.html">Manage rules</a></div><div class="table-wrap"><table><caption>Completed savings allocations</caption><thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Status</th></tr></thead><tbody id="activities"></tbody></table></div></section>
+      <section class="card" id="wallet-activity" hidden>
+        <div class="section-head"><h2>Recent Wallet activity</h2><a id="wallet-activity-link">View transaction history</a></div>
+        <ul class="rows" id="wallet-activity-list"></ul>
+      </section>
     </main>
   </div>
 </body>

@@ -52,8 +52,8 @@ form { display: grid; gap: .9rem; }
 form + form { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 label { display: grid; gap: .35rem; font-weight: 600; font-size: .88rem; }
 label.checkbox { display: flex; align-items: center; gap: .65rem; }
-input, select, button { font: inherit; }
-input:not([type="checkbox"]), select {
+input, select, textarea, button { font: inherit; }
+input:not([type="checkbox"]), select, textarea {
   width: 100%; min-width: 0; padding: .68rem .8rem; border: 1px solid var(--input-border);
   color: var(--ink); border-radius: .5rem; background: var(--paper);
 }
@@ -81,6 +81,7 @@ small, .muted, .intro { color: var(--muted); }
 dialog {
   width: min(29rem, calc(100% - 2rem)); padding: 1.4rem;
   border: 1px solid var(--line); border-radius: .9rem; color: var(--ink); background: var(--paper);
+  max-height: calc(100dvh - 2rem); overflow: auto;
 }
 dialog::backdrop { background: #0009; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .65rem; }
@@ -128,6 +129,13 @@ section.card, .stats, .columns { margin-bottom: 1.1rem; }
 .stats h2 { font-size: .85rem; font-weight: 550; }
 .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 .columns > .card { margin: 0; }
+.form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.destination-detail { margin: 0 0 1rem; }
+.destination-detail progress { width: 100%; accent-color: var(--green); }
+.account-number { font-variant-numeric: tabular-nums; letter-spacing: .03em; }
+.period-select { width: min(16rem, 100%); margin-bottom: 1rem; }
+.summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem .8rem; }
 .balance-card { background: var(--forest); border-color: var(--forest); color: white; }
 .balance-card small { color: #c7ded0; }
 .stats .amount { margin: .25rem 0; font-variant-numeric: tabular-nums; }
@@ -184,12 +192,18 @@ dd { margin: 0 0 .8rem; overflow-wrap: anywhere; }
   .auth-layout { padding: 0; }
   .topbar { margin-bottom: 1rem; }
   .card { padding: 1rem; }
+  .responsive-transactions thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .responsive-transactions tbody { display: block; }
+  .responsive-transactions tr { display: grid; padding: .7rem 0; border-bottom: 1px solid var(--line); gap: .35rem; }
+  .responsive-transactions td { display: block; padding: 0; border: 0; overflow-wrap: anywhere; white-space: normal; }
+  .responsive-transactions td[data-label]:not([data-label="Transaction"])::before {
+    content: attr(data-label) " "; font-size: .8rem; font-weight: 600; color: var(--muted);
+  }
 }
 @media print {
   body { background: white; font-size: 11pt; }
   .shell { display: block; }
   .sidebar, .topbar, button, .auth-form > .theme-toggle, .skip, #feedback { display: none; }
-  .printing-receipt #account-ledger, .printing-statement #receipt,
   .transaction-filters, .transaction-pagination { display: none; }
   .shell main { padding: 0; max-width: none; }
   .card { border: 0; padding: 0; }

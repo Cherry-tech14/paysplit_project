@@ -5,14 +5,18 @@ import logging
 
 from ..config import Settings
 from ..database import connect, initialize
-from ..services import notification_service, payout_service
+from ..services import notification_service, payout_service, salary_accounts
 from ..services.salary_splits import run_pending
 from ..services.split_engine import run
 from ..validation import AppError, split_fields
 
 
 def process_pending(db, settings):
+    salary_accounts.provision_pending(db, settings)
     result = run_pending(db, settings)
+    confirmed = salary_accounts.run_pending(db, settings)
+    for status, count in confirmed.items():
+        result[status] += count
     if settings.paystack_key:
         result["payouts"] = payout_service.process_pending(db, settings)
     if settings.resend_key and settings.email_from:

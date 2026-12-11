@@ -1,33 +1,47 @@
 import { api, byId, element, feedback, onForm } from "/js/api.js";
 
-function render(check) {
+function render(check, profileReady, region) {
   const demo = check.mode === "demo";
   const provider = check.mode === "didit" ? "Didit" : "Dojah";
   const states = {
     not_started: ["Verification required", demo ? "Simulate an identity check using local demo funds."
       : "Complete your NIN or BVN lookup and camera check with " + provider + " before running a split."],
-    pending: ["Verification pending", "Finish the provider’s check, return here and refresh your status."],
+    pending: ["In progress", "Finish the provider’s check, return here and refresh your status."],
     approved: ["Verified", "Your ID and camera checks passed. You can now run a split."],
     declined: ["Verification unsuccessful", "The provider declined the attempt or the session expired. Start a new check to try again."],
     incomplete: ["Verification incomplete", "The provider finished without confirming both checks. Check the workflow settings before trying again."],
     setup_required: ["Verification setup needed", check.message],
     demo_complete: ["Demo check complete", "You can run a split with local demo funds."]
   };
-  const [title, description] = states[check.status];
+  const stages = {
+    pending_review: ["Pending review", "The provider is reviewing your verification. Refresh status for the result."],
+    action_required: ["Action required", check.message || "Open the provider's verification session for the next step."],
+    reverification_required: ["Re-verification required", "Start a new verification to restore access to financial actions."],
+    rejected: ["Rejected", "The provider declined this attempt. Start again when you’re ready."],
+  };
+  const [title, description] = stages[check.stage] || states[check.status];
   byId("kyc-state").textContent = title;
   byId("kyc-description").textContent = description;
+  if (!profileReady) byId("kyc-description").textContent = "Save your country and mobile number to start identity verification.";
+  byId("complete-profile").hidden = profileReady;
+  byId("activate-salary").hidden = !check.kyc || !profileReady;
   byId("kyc-checks").hidden = demo;
   const missing = ["declined", "incomplete"].includes(check.status) ? "No pass recorded" : "Awaiting verification";
   byId("id-result").textContent = check.identityPassed ? "Passed" : missing;
-  byId("liveness-result").textContent = check.livenessPassed ? "Passed" : missing;
+  byId("liveness-result").textContent = !region?.livenessRequired ? "Not required" : check.livenessPassed ? "Passed" : missing;
   byId("verification-link").textContent = check.kyc ? (demo ? "Demo check complete" : "Identity verified") : "Verify identity";
-  byId("kyc-form").hidden = check.kyc || check.status === "setup_required" || Boolean(check.url);
+  byId("kyc-form").hidden = !profileReady || check.kyc || check.status === "setup_required" ||
+    check.stage === "pending_review" || Boolean(check.url);
   byId("verify").textContent = demo ? "Complete demo verification" : check.status === "pending" ? "Resume verification" : "Start verification";
   const link = byId("hosted-check");
   link.hidden = !check.url;
   if (check.url) link.href = check.url;
   else link.removeAttribute("href");
   byId("refresh-kyc").hidden = demo || check.status === "not_started";
+  const methods = byId("kyc-form").elements.method;
+  if (check.identityMethod) methods.value = check.identityMethod;
+  methods.disabled = Boolean(check.identityMethod && check.status === "pending");
+  methods.onchange();
 }
 
 async function openDojah(check) {
@@ -49,13 +63,38 @@ async function openDojah(check) {
   widget.open();
 }
 
-export function showVerification(initial) {
+export function showVerification(initial, region, phoneReady) {
   let current = initial;
-  render(current);
-  onForm("kyc-form", async () => {
+  const profileReady = Boolean(region && phoneReady);
+  const methods = byId("kyc-form").elements.method;
+  for (const item of region?.methods || []) {
+    const option = element("option", item.label);
+    option.value = item.code;
+    methods.append(option);
+  }
+  methods.onchange = () => {
+    const label = methods.options[methods.selectedIndex]?.textContent;
+    let description = "";
+    if (methods.value) {
+      description = current.mode === "demo" ? "Enter the sample 00000000000 for this demo."
+        : "Enter your " + label + " and any required verification code on the provider’s secure form.";
+      if (current.mode !== "demo" && region.livenessRequired) {
+        description += " Have your camera ready and allow access when asked.";
+      }
+    }
+    byId("identity-instructions").textContent = description;
+    const sample = byId("kyc-form").elements.sampleIdentifier;
+    const showSample = current.mode === "demo" && Boolean(methods.value);
+    byId("demo-identifier").hidden = !showSample;
+    byId("demo-identifier-label").textContent = "Sample " + (label || "identifier");
+    sample.disabled = !showSample;
+    sample.required = showSample;
+  };
+  render(current, profileReady, region);
+  onForm("kyc-form", async ({ method, sampleIdentifier }) => {
     const path = current.mode === "demo" ? "/kyc/demo-verify" : "/kyc/start";
-    current = await api(path, "POST");
-    render(current);
+    current = await api(path, "POST", { method: method || current.identityMethod, sampleIdentifier });
+    render(current, profileReady, region);
     if (current.url) {
       byId("hosted-check").focus();
     } else if (current.mode === "dojah" && current.reference_id) {
@@ -68,7 +107,7 @@ export function showVerification(initial) {
     feedback("Checking verification status…");
     try {
       current = await api("/kyc/refresh", "POST");
-      render(current);
+      render(current, profileReady, region);
       feedback("Verification status updated.");
     } catch (error) {
       feedback(error.message, true);

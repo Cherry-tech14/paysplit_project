@@ -1,74 +1,122 @@
-import { afterSave, api, byId, element, feedback, listRow, onForm } from "./api.js";
+import { afterSave, api, byId, confirmReview, descriptionList, element, feedback, listRow, onForm, ruleLink } from "./api.js";
+import { showActivity } from "./transactions.js";
 
 export async function showBeneficiaries(state) {
+  const id = new URLSearchParams(location.search).get("id");
+  const selected = id ? await api("/beneficiaries/" + encodeURIComponent(id)) : null;
   const form = byId("beneficiary-form");
-  const select = form.elements.bankCode;
-  const linkOption = form.elements.linkPayout;
+  const fields = form.elements;
+  const paystack = state.features.payments === "paystack-test";
   let banks = [];
-  if (state.features.payments === "paystack-test") {
+  let bankIssue = "";
+  if (paystack) {
     try {
       banks = await api("/banks");
     } catch (error) {
-      feedback(error.message, true);
+      bankIssue = error.message;
     }
   }
+  byId("bank-name-field").hidden = paystack;
+  fields.bank.disabled = paystack;
+  byId("bank-code-field").hidden = !paystack;
+  fields.bankCode.disabled = !paystack;
   for (const bank of banks) {
     const option = element("option", bank.name);
     option.value = bank.code;
-    select.append(option);
+    fields.bankCode.append(option);
   }
-
-  let linking = null;
-  function showBankFields() {
-    const usePaystack = Boolean(linking) || linkOption.checked;
-    byId("bank-name-field").hidden = usePaystack;
-    form.elements.bank.disabled = usePaystack;
-    byId("bank-code-field").hidden = !usePaystack;
-    select.disabled = !usePaystack;
-    byId("beneficiary-form-help").textContent = usePaystack
-      ? "Paystack creates a test payout recipient. PaySplit keeps the last four digits."
-      : "PaySplit keeps only the last four digits.";
-  }
-  function setLinking(item) {
-    linking = item;
-    form.reset();
-    form.elements.name.readOnly = Boolean(item);
-    byId("beneficiary-form-heading").textContent = item ? "Link a test payout recipient" : "Add a beneficiary";
-    byId("save-beneficiary").textContent = item ? "Link payout" : "Save beneficiary";
-    byId("cancel-payout-link").hidden = !item;
-    linkOption.disabled = Boolean(item) || !banks.length;
-    byId("new-payout-option").hidden = linkOption.disabled;
-    showBankFields();
-    if (item) {
-      form.elements.name.value = item.name;
-      select.value = banks.find((bank) => bank.name === item.bank)?.code || "";
-      form.elements.account.focus();
-    }
-  }
-  linkOption.onchange = showBankFields;
-  setLinking(null);
-  byId("cancel-payout-link").onclick = () => setLinking(null);
+  byId("beneficiary-form-help").textContent = bankIssue || (paystack
+    ? "PaySplit checks the account with Paystack so you can confirm the account name. The saved number is masked."
+    : "Use a fictional bank account for this demo. PaySplit saves the last four digits.");
+  fields.category.value = "Other";
 
   const list = byId("beneficiary-list");
   for (const item of state.beneficiaries) {
-    const row = listRow(item.name, item.payoutLinked ? item.bank + " · Test payout linked" : item.bank, item.account);
-    if (banks.length && !item.payoutLinked) {
-      const link = element("button", "Link payout");
-      link.className = "secondary";
-      link.setAttribute("aria-label", "Link a test payout for " + item.name);
-      link.onclick = () => setLinking(item);
-      row.append(link);
-    }
+    const row = listRow(item.name, item.category + " · " + item.bank, item.account);
+    const detail = element("a", "View");
+    detail.setAttribute("aria-label", "View " + item.name);
+    detail.href = "/pages/beneficiaries.html?id=" + encodeURIComponent(item.id);
+    row.append(detail);
     list.append(row);
   }
   if (!list.children.length) list.append(element("li", "No beneficiaries saved yet."));
+
+  const card = byId("beneficiary-form-card");
+  const path = selected ? "/beneficiaries/" + encodeURIComponent(selected.id) : "/beneficiaries";
+  card.hidden = Boolean(selected);
+  if (selected) {
+    showDetail(selected, path);
+    byId("edit-payout").onclick = () => {
+      card.hidden = false;
+      fields.name.value = selected.name;
+      fields.category.value = selected.category;
+      fields.narration.value = selected.narration;
+      fields.bank.value = selected.bank;
+      fields.bankCode.value = selected.bankCode || "";
+      fields.account.value = "";
+      fields.account.focus();
+    };
+    byId("beneficiary-form-heading").textContent = "Change bank details";
+    byId("save-beneficiary").textContent = "Review bank details";
+    byId("beneficiary-save-rule").hidden = true;
+    byId("cancel-payout-link").hidden = false;
+    byId("cancel-payout-link").onclick = () => { card.hidden = true; };
+  }
+
   onForm("beneficiary-form", async (data) => {
-    if (linking) {
-      await api("/beneficiaries/link", "POST", { ...data, beneficiaryId: linking.id });
-      afterSave("Beneficiary linked for Paystack test payouts.");
-      return;
+    if (bankIssue) throw new Error(bankIssue);
+    let owner;
+    if (paystack) {
+      const result = await api("/beneficiaries/resolve", "POST", { account: data.account, bankCode: data.bankCode });
+      owner = result.accountName;
+      data.accountNameConfirmed = owner;
     }
-    await api("/beneficiaries", "POST", data);
-    afterSave("Beneficiary saved.");
+    if (selected || paystack) {
+      const review = element("div");
+      const details = element("dl");
+      details.append(...descriptionList([
+        ["Beneficiary", data.name], ["Bank", paystack ? banks.find((bank) => bank.code === data.bankCode)?.name : data.bank],
+        ["Account", "••••••" + data.account.slice(-4)], ["Account name", owner]
+      ]));
+      review.append(details);
+      if (selected?.rule?.active) review.append(element("p", "Changing bank details pauses the linked split rule until you review and activate it again."));
+      if (!await confirmReview("Confirm bank details", review, "Confirm and save")) return;
+    }
+    if (selected) data.confirmAccountChange = true;
+    const item = await api(path, selected ? "PATCH" : "POST", data);
+    const next = data.action === "rule" ? "/pages/split-rules.html?beneficiary=" : "/pages/beneficiaries.html?id=";
+    afterSave(selected ? "Bank details updated." : "Beneficiary saved.", next + encodeURIComponent(item.id));
   });
+}
+
+function showDetail(item, path) {
+  byId("beneficiary-detail").hidden = false;
+  byId("beneficiary-detail-title").textContent = item.name;
+  byId("beneficiary-details").append(...descriptionList([
+    ["Category", item.category], ["Bank", item.bank], ["Account number", item.account], ["Account name", item.accountName],
+    ["Payment narration", item.narration], ["Added", item.createdAt ? new Date(item.createdAt).toLocaleDateString("en-NG") : null],
+    ["Linked rule", item.rule ? item.rule.name + " · " + item.rule.status : null]
+  ]));
+  byId("beneficiary-rule").append(ruleLink("beneficiary", item.id, item.rule));
+  showActivity("beneficiary-activity", item.activity, "beneficiaryId", item.id, "No transfers yet.");
+  const fields = byId("beneficiary-edit-form").elements;
+  fields.name.value = item.name;
+  fields.category.value = item.category;
+  fields.narration.value = item.narration;
+  onForm("beneficiary-edit-form", async (data) => {
+    await api(path, "PATCH", data);
+    afterSave("Beneficiary updated.");
+  });
+  const remove = byId("delete-beneficiary");
+  remove.onclick = async () => {
+    if (!window.confirm("Delete " + item.name + " and its split rule? Existing transfers stay in your history.")) return;
+    remove.disabled = true;
+    try {
+      await api(path, "DELETE");
+      afterSave("Beneficiary deleted.", "/pages/beneficiaries.html");
+    } catch (error) {
+      feedback(error.message, true);
+      remove.disabled = false;
+    }
+  };
 }

@@ -21,46 +21,60 @@
       <h1>Dashboard</h1>
       <p id="feedback" role="status" aria-live="polite"></p>
       <p class="intro" id="greeting"></p>
+      <label class="period-select">Summary period<select id="dashboard-period">
+        <option value="all">All time</option><option value="month">This month</option><option value="half">Last six months</option>
+      </select></label>
 
-      <section class="stats" aria-label="Wallet balances">
+      <section class="stats" aria-label="Salary summary">
         <article class="card balance-card">
-          <h2>Collection balance</h2>
+          <h2>Salary account balance</h2>
           <strong class="amount" id="balance">—</strong>
-          <small>Available for your next split</small>
+          <small>Salary remaining after allocations</small>
         </article>
         <article class="card">
           <h2>Income received</h2>
           <strong class="amount" id="income">—</strong>
-          <small>All pay-ins to date</small>
+          <small>Confirmed salary payments</small>
         </article>
         <article class="card">
-          <h2>Total allocated</h2>
+          <h2>Successfully allocated</h2>
           <strong class="amount" id="distributed">—</strong>
-          <small>Includes savings</small>
+          <small>Wallets and beneficiary transfers</small>
         </article>
       </section>
+      <p class="muted" id="dashboard-allocation-note"></p>
 
-      <section class="card" id="upcoming-split" aria-labelledby="upcoming-split-heading" hidden>
-        <div class="section-head">
-          <h2 id="upcoming-split-heading">Upcoming salary split</h2>
-          <time id="upcoming-split-cycle"></time>
-        </div>
-        <p id="upcoming-split-status"></p>
-      </section>
+      <div class="columns">
+        <section class="card" id="salary-account">
+          <h2>Salary account</h2>
+          <p id="salary-account-status"></p>
+          <a class="button secondary" id="salary-onboarding-link" hidden></a>
+          <form method="post" id="provision-salary-form" hidden><button type="submit" disabled>Request salary account</button></form>
+          <dl id="salary-details" hidden>
+            <dt>Account number</dt><dd class="account-number" id="salary-account-number"></dd>
+            <dt>Bank</dt><dd id="salary-bank"></dd>
+            <dt>Account name</dt><dd id="salary-account-name"></dd>
+          </dl>
+          <div class="actions" id="salary-detail-actions" hidden>
+            <button class="secondary" type="button" id="copy-salary">Copy salary details</button>
+            <button class="secondary" type="button" id="share-salary" hidden>Share salary details</button>
+          </div>
+        </section>
+        <section class="card" id="salary-split">
+          <h2>Monthly salary split</h2>
+          <p id="expected-salary"></p>
+          <p id="expected-split"></p>
+          <a href="/pages/settings.html#profile">Edit expected salary day</a>
+          <p id="split-queued"></p>
+          <form method="post" id="run-salary-form" hidden><button type="submit" disabled>Run Now</button></form>
+          <ul class="rows" id="recent-salaries"></ul>
+        </section>
+      </div>
 
       <div class="columns">
         <section class="card">
-          <h2>Fund your wallet</h2>
-          <p id="funding-mode"></p>
-          <form method="post" id="payin-form">
-            <label>Amount (NGN)<input name="amount" type="number" min="0.01" step="0.01" required></label>
-            <label class="checkbox" id="salary-option" hidden><input name="autoSplit" type="checkbox"> Split this salary automatically</label>
-            <button disabled id="fund-button" type="submit">Simulate pay-in</button>
-          </form>
-          <form method="post" id="confirm-form" hidden>
-            <label>Checkout reference<input name="reference" maxlength="120" required></label>
-            <button disabled class="secondary">Confirm payment</button>
-          </form>
+          <div class="section-head"><h2>Wallet balances</h2><strong id="wallet-total"></strong><a href="/pages/wallets.html">View Wallets</a></div>
+          <ul class="rows" id="wallet-summary"></ul>
         </section>
         <section class="card">
           <div class="section-head">
@@ -68,7 +82,6 @@
             <a id="manage-rules" href="/pages/split-rules.html">Manage</a>
           </div>
           <ul id="rule-list" class="rows"></ul>
-          <a class="button secondary" href="/pages/split-rules.html#run-split">Run a split</a>
         </section>
       </div>
 
@@ -92,7 +105,7 @@
           <a href="/pages/transactions.html">View all</a>
         </div>
         <div class="table-wrap">
-          <table aria-labelledby="recent-heading">
+          <table class="responsive-transactions" aria-labelledby="recent-heading">
             <thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Status</th></tr></thead>
             <tbody id="activities"></tbody>
           </table>

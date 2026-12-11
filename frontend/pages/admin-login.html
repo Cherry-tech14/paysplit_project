@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#193f35">
+  <title>Admin sign-in · PaySplit</title>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/admin.js"></script>
+</head>
+<body data-page="admin-login">
+  <main class="auth-layout">
+    <section class="auth-panel">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">↗</span> PaySplit</a>
+      <div><h1>Administration</h1></div>
+    </section>
+    <section class="auth-form" aria-labelledby="admin-auth-title">
+      <h2 id="admin-auth-title">Admin sign-in</h2>
+      <p id="feedback" role="status" aria-live="polite"></p>
+      <form id="admin-sign-in" method="post">
+        <label>Email address<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+        <label>Password<input type="password" name="password" autocomplete="current-password" minlength="10" maxlength="1024" required></label>
+        <button type="submit" disabled>Sign in</button>
+        <button type="button" class="secondary" id="show-reset">Forgot password?</button>
+      </form>
+      <form id="admin-reset-request" method="post" hidden>
+        <label>Admin email<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+        <button type="submit" disabled>Send reset link</button>
+      </form>
+      <form id="admin-reset-confirm" method="post" hidden>
+        <label>New password<input type="password" name="password" autocomplete="new-password" minlength="10" maxlength="1024" required></label>
+        <label>Confirm password<input type="password" name="confirmPassword" autocomplete="new-password" minlength="10" maxlength="1024" required></label>
+        <button type="submit" disabled>Reset password</button>
+      </form>
+      <p><a href="/">Member sign-in</a></p>
+    </section>
+  </main>
+</body>
+</html>

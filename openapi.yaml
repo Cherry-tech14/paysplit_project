@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: PaySplit API
-  version: 1.0.0
-  description: PaySplit manages salary splits and wallets in NGN using demo or sandbox providers.
+  version: 1.2.0
+  description: PaySplit receives confirmed salary in dedicated NGN accounts and allocates it to Wallets and Beneficiaries.
 servers:
   - url: /api
 security:
@@ -19,10 +19,10 @@ paths:
     post:
       summary: Register an account
       security: []
-      requestBody: { $ref: '#/components/requestBodies/Credentials' }
+      requestBody: { $ref: '#/components/requestBodies/Registration' }
       responses: &auth
         '200':
-          description: Session token and profile, or a confirmationRequired flag for Supabase signup
+          description: Session token and profile, or a confirmationRequired flag for an unverified account
         default: { $ref: '#/components/responses/Error' }
   /login:
     post:
@@ -32,7 +32,7 @@ paths:
       responses: *auth
   /resend-confirmation:
     post:
-      summary: Request another Supabase email confirmation
+      summary: Request another email confirmation link
       security: []
       requestBody:
         required: true
@@ -44,16 +44,39 @@ paths:
               properties:
                 email: { type: string, format: email }
       responses: *ok
+  /confirm-email:
+    post:
+      summary: Verify an email using a local confirmation token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses: *ok
   /logout:
     post:
       summary: Revoke the current session
       responses: *ok
   /account:
     delete:
-      summary: Delete the current PaySplit account and revoke its sessions
+      summary: Close the current account and revoke its sessions while retaining financial records
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword]
+              properties:
+                currentPassword: { type: string, maxLength: 1024 }
       responses:
-        '200': { description: Account deleted }
-        '409': { description: Payout check in progress }
+        '200': { description: Account closed }
+        '409': { description: A payout is pending or the provider salary account must be closed }
         default: { $ref: '#/components/responses/Error' }
   /account/export:
     get:
@@ -61,12 +84,103 @@ paths:
       responses: *ok
   /me:
     get:
-      summary: Get profile, KYC, wallets, split rules, history and upcoming cycle
+      summary: Get profile, KYC, Wallets, Beneficiaries, rules, history and confirmed salary payments
+      responses: *ok
+  /profile:
+    patch:
+      summary: Save member profile, expected salary day and email preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                firstName: { type: string, maxLength: 40 }
+                lastName: { type: string, maxLength: 40 }
+                country: { type: string, pattern: '^[A-Z]{2}$', description: A country exposed in the member profile regions list }
+                phone: { type: string, description: Number supported in the chosen country }
+                currentPassword: { type: string, description: Required for sensitive identity or phone changes }
+                salaryDay: { type: [integer, string, 'null'], description: Day of the month from 1 to 31 }
+                emailNotifications: { type: boolean }
+      responses: *ok
+  /salary/account:
+    post:
+      summary: Provision or retrieve a verified member's dedicated salary account
+      responses:
+        '200': { description: Salary account already active }
+        '201': { description: Salary account activated }
+        '202': { description: Provisioning in progress }
+        default: { $ref: '#/components/responses/Error' }
+  /salary/review:
+    post:
+      summary: Preview the current allocation plan for an eligible confirmed salary payment
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                paymentId: { type: string }
+      responses: *ok
+  /salary/run:
+    post:
+      summary: Run the split for a confirmed eligible salary payment
+      description: Confirm the unchanged allocation plan returned by the review endpoint. A completed payment returns its existing split.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                paymentId: { type: string }
+                review: { type: string, description: Digest returned by the salary review endpoint }
+      responses: *ok
+  /splits:
+    get:
+      summary: Get paginated split executions and allocation summaries
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
       responses: *ok
   /wallets:
     get:
       summary: Get collection and savings balances in naira
       responses: *ok
+    post:
+      summary: Create a purpose-based Wallet with an optional target
+      requestBody: { $ref: '#/components/requestBodies/Wallet' }
+      responses: &created
+        '201': { description: Created successfully }
+        default: { $ref: '#/components/responses/Error' }
+  /wallets/{id}:
+    parameters: &id
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      summary: Get a Wallet's details, target and balance
+      responses: *ok
+    patch:
+      summary: Update a Wallet's name, category and target
+      requestBody: { $ref: '#/components/requestBodies/Wallet' }
+      responses: *ok
+  /wallets/return:
+    post:
+      summary: Move eligible funds from a Wallet to its owner's salary account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [walletId, amount, reference, confirmed]
+              properties:
+                walletId: { type: string }
+                amount: { $ref: '#/components/schemas/Amount' }
+                reference: { type: string, maxLength: 120, description: Reuse this value when retrying the same movement }
+                confirmed: { const: true }
+      responses:
+        '200': { description: Movement already recorded }
+        '201': { description: Funds returned to the salary account }
+        default: { $ref: '#/components/responses/Error' }
   /wallets/savings:
     post:
       summary: Open a savings wallet for the current account
@@ -79,28 +193,71 @@ paths:
       summary: List saved beneficiaries with masked account numbers
       responses: *ok
     post:
-      summary: Save a beneficiary and optionally link a Paystack test recipient
+      summary: Save a Beneficiary and confirm the resolved bank account when Paystack is configured
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name, account]
+              required: [name, category, account]
               properties:
                 name: { type: string, maxLength: 80 }
+                category: { type: string, maxLength: 40 }
+                narration: { type: string, maxLength: 100 }
+                accountNameConfirmed: { type: string, maxLength: 120 }
                 account: { type: string, pattern: '^[0-9]{10}$' }
                 bank: { type: string, maxLength: 80 }
                 bankCode: { type: string, pattern: '^[0-9]{1,16}$' }
               anyOf:
-                - required: [bankCode]
+                - required: [bankCode, accountNameConfirmed]
                 - required: [bank]
-      responses: &created
-        '201': { description: Created successfully }
-        default: { $ref: '#/components/responses/Error' }
+      responses: *created
+  /beneficiaries/resolve:
+    post:
+      summary: Look up an account name with the approved bank provider for member review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bankCode, account]
+              properties:
+                bankCode: { type: string, pattern: '^[0-9]{1,16}$' }
+                account: { type: string, pattern: '^[0-9]{10}$' }
+      responses: *ok
+  /beneficiaries/{id}:
+    parameters: *id
+    get:
+      summary: Get an owned Beneficiary's details
+      responses: *ok
+    patch:
+      summary: Update Beneficiary details or explicitly confirm a revalidated account change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, category]
+              properties:
+                name: { type: string, maxLength: 80 }
+                category: { type: string, maxLength: 40 }
+                narration: { type: string, maxLength: 100 }
+                account: { type: string, pattern: '^[0-9]{10}$' }
+                bank: { type: string, maxLength: 80 }
+                bankCode: { type: string, pattern: '^[0-9]{1,16}$' }
+                accountNameConfirmed: { type: string, maxLength: 120 }
+                confirmAccountChange: { type: boolean }
+      responses: *ok
+    delete:
+      summary: Delete an owned Beneficiary and its split rule
+      responses: *ok
   /beneficiaries/link:
     post:
-      summary: Link a saved beneficiary to a Paystack test account
+      summary: Link a saved Beneficiary in the legacy assessment demo
+      deprecated: true
       requestBody:
         required: true
         content:
@@ -124,6 +281,13 @@ paths:
   /kyc/start:
     post:
       summary: Start or resume provider verification
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                method: { enum: [BVN, NIN, DOCUMENT] }
       responses: *ok
   /kyc/refresh:
     post:
@@ -132,6 +296,16 @@ paths:
   /kyc/demo-verify:
     post:
       summary: Complete verification in local demo mode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method, sampleIdentifier]
+              properties:
+                method: { enum: [BVN, NIN] }
+                sampleIdentifier: { const: '00000000000' }
       responses: *ok
   /kyc/webhook:
     post:
@@ -145,31 +319,55 @@ paths:
       summary: List split rules in execution order
       responses: *ok
     post:
-      summary: Save a fixed amount, percentage or savings rule
+      summary: Add one fixed amount or percentage rule for an owned destination
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [type, value]
+              required: [name, type, value, priority]
+              oneOf:
+                - required: [beneficiaryId]
+                - required: [walletId]
               properties:
-                type: { enum: [fixed, percent, savings] }
+                type: { enum: [fixed, percent] }
                 value: { $ref: '#/components/schemas/Amount' }
-                beneficiaryId: { type: [string, 'null'] }
+                beneficiaryId: { type: string }
+                walletId: { type: string }
                 name: { type: string, maxLength: 80 }
-                destination: { type: string, maxLength: 100 }
-                priority: { type: [integer, string], default: 100, description: Number from 1 to 999. Lower values run first. }
+                priority: { type: [integer, string], description: Priority 1 through 10. Lower values run first. }
+                active: { type: boolean, default: false }
+                confirmActivation: { type: boolean, description: Explicit confirmation required when saving an active rule }
       responses: *created
   /rules/{id}:
-    parameters: &id
-      - { name: id, in: path, required: true, schema: { type: string } }
+    parameters: *id
+    get:
+      summary: Get an owned rule and its recent execution history
+      responses: *ok
+    patch:
+      summary: Edit, pause or activate an existing destination rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                type: { enum: [fixed, percent] }
+                value: { $ref: '#/components/schemas/Amount' }
+                name: { type: string, maxLength: 80 }
+                priority: { type: [integer, string] }
+                active: { type: boolean }
+                confirmActivation: { type: boolean, description: Explicit confirmation required when saving an active rule }
+      responses: *ok
     delete:
       summary: Remove a rule owned by the current account
       responses: *ok
   /split:
     post:
-      summary: Run the active rules for a funded and verified account
+      summary: Run an amount-based split in the legacy assessment demo
+      deprecated: true
       requestBody:
         required: true
         content:
@@ -186,7 +384,8 @@ paths:
         default: { $ref: '#/components/responses/Error' }
   /pay-in:
     post:
-      summary: Record a simulated deposit in demo mode
+      summary: Record a simulated deposit in the legacy assessment demo
+      deprecated: true
       requestBody:
         required: true
         content:
@@ -203,7 +402,8 @@ paths:
         default: { $ref: '#/components/responses/Error' }
   /payments/checkout:
     post:
-      summary: Open a Paystack test checkout for a salary deposit
+      summary: Open a Paystack test checkout in the legacy assessment demo
+      deprecated: true
       requestBody:
         required: true
         content:
@@ -230,7 +430,7 @@ paths:
       responses: *payment
   /payments/webhook:
     post:
-      summary: Reconcile a signed Paystack test payment or transfer event
+      summary: Reconcile a signed Paystack test salary deposit, checkout or transfer event
       security: []
       parameters:
         - { name: X-Paystack-Signature, in: header, required: true, schema: { type: string } }
@@ -243,7 +443,50 @@ paths:
     get:
       summary: Get wallet movements and allocation statuses for the current account
       description: Rows include amount in naira for display and amountMinor in integer kobo for calculations.
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: kind, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: walletId, in: query, schema: { type: string } }
+        - { name: beneficiaryId, in: query, schema: { type: string } }
+        - { name: ruleId, in: query, schema: { type: string } }
+        - { name: query, in: query, schema: { type: string } }
       responses: *ok
+  /transactions/{id}:
+    parameters: *id
+    get:
+      summary: Inspect the details and references of an owned transaction
+      responses: *ok
+  /statements/pdf:
+    get:
+      summary: Download the current member's salary account statement as PDF
+      parameters: &statementDates
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses: &pdf
+        '200':
+          description: Downloadable PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Error' }
+  /statements/csv:
+    get:
+      summary: Download reconciled salary account statement totals and entries as CSV
+      parameters: *statementDates
+      responses:
+        '200':
+          description: Downloadable CSV
+          content:
+            text/csv:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Error' }
+  /transaction-receipts/{id}:
+    parameters: *id
+    get:
+      summary: Download an owned transaction or split receipt as PDF
+      responses: *pdf
   /receipts/{id}:
     parameters: *id
     get:
@@ -270,6 +513,108 @@ paths:
     post:
       summary: Mark the current account's notifications as read
       responses: *ok
+  /admin/login:
+    post:
+      summary: Obtain a session using administrator credentials
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Credentials' }
+      responses: *auth
+  /admin/password-reset:
+    post:
+      summary: Request an administrator password reset link
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses: *ok
+  /admin/password-reset/confirm:
+    post:
+      summary: Set a new administrator password and revoke existing sessions
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password, confirmPassword]
+              properties:
+                token: { type: string }
+                password: { type: string, minLength: 10, maxLength: 1024 }
+                confirmPassword: { type: string, minLength: 10, maxLength: 1024 }
+      responses: *ok
+  /admin/profile:
+    get:
+      summary: Get the administrator's profile
+      responses: *ok
+    patch:
+      summary: Update the administrator's first name, last name and phone after password confirmation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [firstName, lastName, phone, currentPassword]
+              properties:
+                firstName: { type: string, maxLength: 40 }
+                lastName: { type: string, maxLength: 40 }
+                phone: { type: string }
+                currentPassword: { type: string, maxLength: 1024 }
+      responses: *ok
+  /admin/overview:
+    get:
+      summary: Get member verification counts and confirmed provider and demo salary totals
+      responses: *ok
+  /admin/users:
+    get:
+      summary: Search members and see their verification statuses as an administrator
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: search, in: query, schema: { type: string, maxLength: 254 } }
+      responses: *ok
+  /admin/users/{id}:
+    parameters: *id
+    get:
+      summary: See a member's verification, salary, destinations, rules and transactions as an administrator
+      responses: *ok
+  /admin/salary-payins:
+    get:
+      summary: Search platform salary payments and admin test runs
+      parameters:
+        - { name: search, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: runs, in: query, schema: { const: '1' } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      responses: *ok
+    post:
+      summary: Record a test salary in a verified member's demo account as an administrator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, amount, reference, confirmed]
+              properties:
+                userId: { type: string }
+                amount: { $ref: '#/components/schemas/Amount' }
+                reference: { type: string, maxLength: 110, description: Reuse this value when retrying the same pay-in }
+                confirmed: { const: true }
+      responses: *payment
+  /admin/salary-payins/{id}:
+    parameters: *id
+    get:
+      summary: Inspect a confirmed salary payment, admin run and current allocation breakdown
+      responses: *ok
 components:
   securitySchemes:
     session:
@@ -286,6 +631,19 @@ components:
         error: { type: string }
         code: { type: string }
   requestBodies:
+    Registration:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [firstName, lastName, email, password, confirmPassword]
+            properties:
+              firstName: { type: string, maxLength: 40 }
+              lastName: { type: string, maxLength: 40 }
+              email: { type: string, format: email, maxLength: 254 }
+              password: { type: string, minLength: 10, maxLength: 1024 }
+              confirmPassword: { type: string, minLength: 10, maxLength: 1024 }
     Credentials:
       required: true
       content:
@@ -296,7 +654,18 @@ components:
             properties:
               email: { type: string, format: email, maxLength: 254 }
               password: { type: string, minLength: 10, maxLength: 1024 }
+    Wallet:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, category]
+            properties:
               name: { type: string, maxLength: 80 }
+              category: { type: string, maxLength: 40 }
+              description: { type: string, maxLength: 300 }
+              target: { type: [string, number, 'null'], description: Optional positive target amount in naira }
   responses:
     Error:
       description: Validation, authorization, provider or server error

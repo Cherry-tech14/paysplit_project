@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#193f35">
+  <title>Administration · PaySplit</title>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/js/admin.js"></script>
+</head>
+<body data-page="admin" data-private>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="/pages/admin.html"><span class="brand-mark" aria-hidden="true">↗</span> PaySplit</a>
+      <nav aria-label="Administration"><a href="#users">Users</a><a href="#platform-salary">Salary history</a><a href="#admin-profile">Profile</a></nav>
+    </aside>
+    <main id="main">
+      <div class="topbar"><span id="admin-identity"></span><button id="admin-logout" type="button" class="secondary">Sign out</button></div>
+      <h1>Administration</h1>
+      <p id="feedback" role="status" aria-live="polite"></p>
+      <section class="card">
+        <h2>Platform overview</h2><dl class="summary-grid" id="admin-overview"></dl>
+      </section>
+      <section class="card" id="users">
+        <h2>Users</h2>
+        <form method="get" id="user-search" role="search">
+          <label>Search by name or email<input type="search" name="search" maxlength="254"></label>
+          <button type="submit" disabled>Search</button>
+        </form>
+        <ul class="rows" id="admin-user-list"></ul>
+        <div class="actions" id="admin-pagination" hidden>
+          <button type="button" id="admin-previous" class="secondary">Previous</button>
+          <span id="admin-page" role="status"></span>
+          <button type="button" id="admin-next" class="secondary">Next</button>
+        </div>
+      </section>
+      <div id="admin-user" hidden>
+        <section class="card">
+          <div class="section-head"><h2 id="admin-user-name" tabindex="-1"></h2><span id="admin-user-verification"></span></div>
+          <dl id="admin-user-summary"></dl>
+          <p id="admin-payin-reason" class="muted"></p>
+          <form method="post" id="admin-salary-form" hidden>
+            <label>Test salary amount (NGN)<input type="number" name="amount" min="0.01" max="100000000" step="0.01" required></label>
+            <button type="submit" disabled>Review test salary pay-in</button>
+          </form>
+        </section>
+        <div class="columns">
+          <section class="card"><h2>Wallets</h2><ul id="admin-wallets" class="rows"></ul></section>
+          <section class="card"><h2>Beneficiaries</h2><ul id="admin-beneficiaries" class="rows"></ul></section>
+          <section class="card"><h2>Split rules</h2><ul id="admin-rules" class="rows"></ul></section>
+          <section class="card"><h2>Confirmed salary and split outcomes</h2><ul id="admin-salaries" class="rows"></ul></section>
+        </div>
+        <section class="card">
+          <h2>Transactions</h2>
+          <div class="table-wrap"><table class="responsive-transactions"><thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Status</th></tr></thead><tbody id="activities"></tbody></table></div>
+        </section>
+      </div>
+      <section class="card" id="platform-salary">
+        <h2>Salary history and admin runs</h2>
+        <form method="get" id="admin-salary-filters" class="transaction-filters" role="search">
+          <label>User, administrator or reference<input type="search" name="search" maxlength="254"></label>
+          <label>From (Nigeria)<input type="date" name="from"></label><label>To (Nigeria)<input type="date" name="to"></label>
+          <label>Split status<select name="status">
+            <option value="">All</option><option value="queued">Queued</option><option value="pending">Pending</option>
+            <option value="completed">Completed</option><option value="partial">Partially completed</option>
+            <option value="failed">Failed</option><option value="additional_payment">Held in salary account</option>
+          </select></label>
+          <label class="checkbox"><input type="checkbox" name="runs" value="1"> Admin test runs</label>
+          <button type="submit" disabled>Apply filters</button>
+        </form>
+        <ul class="rows" id="platform-salary-list"></ul>
+        <div class="actions" id="salary-pagination" hidden>
+          <button type="button" class="secondary" id="salary-previous">Previous</button><span id="salary-page"></span>
+          <button type="button" class="secondary" id="salary-next">Next</button>
+        </div>
+      </section>
+      <dialog id="admin-payment-dialog" aria-labelledby="admin-payment-title">
+        <h2 id="admin-payment-title">Salary payment details</h2><dl id="admin-payment-fields"></dl>
+        <ul class="rows" id="admin-payment-allocations"></ul>
+        <form method="dialog" class="dialog-actions"><button type="submit">Close</button></form>
+      </dialog>
+      <section class="card" id="admin-profile">
+        <h2>Admin profile</h2>
+        <p id="admin-email"></p>
+        <form id="admin-profile-form" method="post">
+          <div class="form-pair">
+            <label>First name<input name="firstName" maxlength="40" autocomplete="given-name" required></label>
+            <label>Last name<input name="lastName" maxlength="40" autocomplete="family-name" required></label>
+          </div>
+          <label>Phone (include country code)<input type="tel" name="phone" maxlength="32" autocomplete="tel" required></label>
+          <label>Current password<input type="password" name="currentPassword" maxlength="1024" autocomplete="current-password" required></label>
+          <button type="submit" disabled>Save profile</button>
+          <button type="button" id="request-admin-password" class="secondary">Send password reset link</button>
+        </form>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

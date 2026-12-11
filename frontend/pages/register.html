@@ -18,13 +18,18 @@
     <section class="auth-form" aria-labelledby="form-heading">
       <h2 id="form-heading">Create your account</h2>
       <form method="post" id="account-form">
-        <label>Your name<input name="name" autocomplete="name" maxlength="80" required></label>
+        <div class="form-pair">
+          <label>First name<input name="firstName" autocomplete="given-name" maxlength="40" required></label>
+          <label>Last name<input name="lastName" autocomplete="family-name" maxlength="40" required></label>
+        </div>
         <label>Email address<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
         <label>Password<input type="password" name="password" autocomplete="new-password" minlength="10" maxlength="1024" required></label>
         <small>Use at least 10 characters.</small>
+        <label>Confirm password<input type="password" name="confirmPassword" autocomplete="new-password" minlength="10" maxlength="1024" required></label>
         <button disabled type="submit">Create account</button>
         <button hidden type="button" class="secondary" id="resend-confirmation">Resend confirmation email</button>
       </form>
+      <button type="button" id="verify-email" hidden>Confirm email</button>
       <p id="feedback" role="status" aria-live="polite"></p>
       <p>Already registered? <a href="/">Sign in</a></p>
     </section>

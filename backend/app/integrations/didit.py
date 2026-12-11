@@ -61,13 +61,20 @@ def decision(settings, uid, reference):
             or result.get("vendor_data") != uid or result.get("workflow_id") != settings.didit_workflow):
         raise AppError(502, "Didit returned a decision for a different verification session.")
     ids = result.get("id_verifications")
-    identity = all_approved(ids) and any(nigerian_lookup(row) for row in ids)
-    liveness = all_approved(result.get("liveness_checks"))
+    identity_check = nigerian_lookup if settings.identity_state == "NGA" else (
+        lambda row: row.get("issuing_state") == settings.identity_state
+    )
+    identity = all_approved(ids) and any(identity_check(row) for row in ids)
+    liveness = not settings.liveness_required or all_approved(result.get("liveness_checks"))
     overall = str(result.get("status", "")).strip().lower()
     if overall == "approved":
         status = "approved" if identity and liveness else "incomplete"
+        stage = "approved" if status == "approved" else "action_required"
     elif overall in ("declined", "expired", "abandoned", "kyc expired"):
         status = "declined"
+        stage = "reverification_required" if overall in ("expired", "kyc expired") else "rejected"
     else:
         status = "pending"
-    return (status, identity, liveness), result.get("session_url")
+        stage = {"in review": "pending_review", "pending review": "pending_review",
+                 "action required": "action_required", "resubmission requested": "action_required"}.get(overall, "in_progress")
+    return (status, identity, liveness, stage), result.get("session_url")

@@ -1,3 +1,4 @@
+import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,6 +26,14 @@ class Settings:
     didit_workflow: str = ""
     didit_scenario: str = "approve"
     dojah_webhook_secret: str = field(default="", repr=False)
+    paystack_dva_bank: str = ""
+    public_url: str = ""
+    legacy_demo: bool = False
+    kyc_regions: dict = field(default_factory=dict)
+    didit_bvn_workflow: str = ""
+    didit_nin_workflow: str = ""
+    identity_state: str = "NGA"
+    liveness_required: bool = True
 
     @classmethod
     def from_env(cls):
@@ -46,11 +55,23 @@ class Settings:
             didit_workflow=os.environ.get("DIDIT_SANDBOX_WORKFLOW_ID", "").strip(),
             didit_scenario=os.environ.get("DIDIT_SANDBOX_SCENARIO", "").strip() or "approve",
             dojah_webhook_secret=os.environ.get("DOJAH_WEBHOOK_SECRET", "").strip(),
+            paystack_dva_bank=os.environ.get("PAYSTACK_DVA_BANK", "").strip(),
+            public_url=os.environ.get("PAYSplit_PUBLIC_URL", "").strip().rstrip("/"),
+            legacy_demo=os.environ.get("PAYSplit_LEGACY_DEMO") == "1",
+            kyc_regions=json.loads(os.environ.get("PAYSplit_KYC_REGIONS") or "{}"),
+            didit_bvn_workflow=os.environ.get("DIDIT_BVN_WORKFLOW_ID", "").strip(),
+            didit_nin_workflow=os.environ.get("DIDIT_NIN_WORKFLOW_ID", "").strip(),
         )
 
     @property
+    def salary_provider(self):
+        if self.paystack_key and self.paystack_dva_bank:
+            return "paystack"
+        return "demo" if self.kyc_mode == "demo" else "unconfigured"
+
+    @property
     def kyc_mode(self):
-        if self.didit_key or self.didit_workflow:
+        if self.didit_key or self.didit_workflow or self.didit_bvn_workflow or self.didit_nin_workflow:
             return "didit"
         if self.ninja_configured:
             return "ninja"

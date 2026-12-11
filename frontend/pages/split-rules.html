@@ -17,30 +17,50 @@
       <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
       <h1>Split rules</h1>
       <p id="feedback" role="status" aria-live="polite"></p>
-      <section class="card"><h2>Active rules</h2><ul id="rule-list" class="rows"></ul></section>
+      <section class="card">
+        <div class="section-head"><h2>Your rules</h2><label>Rule status<select id="rule-filter">
+          <option value="">All</option><option value="active">Active</option><option value="paused">Paused</option><option value="draft">Draft</option>
+        </select></label></div>
+        <ul id="rule-list" class="rows"></ul>
+      </section>
       <div class="columns">
-        <section class="card"><h2>Add a rule</h2>
+        <section class="card" id="edit-rule"><h2 id="rule-form-title">Create a rule</h2>
+          <p id="rule-empty" hidden>Each Wallet or Beneficiary can have one rule. <a href="/pages/wallets.html">Add a Wallet</a> or <a href="/pages/beneficiaries.html">add a Beneficiary</a> to create another.</p>
           <form method="post" id="rule-form" autocomplete="off">
-            <label>Type<select name="type"><option value="fixed">Fixed amount</option><option value="percent">Percentage of income</option><option value="savings">Savings</option></select></label>
-            <label id="rule-beneficiary-field">Beneficiary
-              <select name="beneficiaryId" required><option value="">Choose a beneficiary</option></select>
-            </label>
-            <a id="rule-add-beneficiary" href="/pages/beneficiaries.html" hidden>Add a beneficiary</a>
+            <label>Destination type<select name="destinationType" required>
+              <option value="">Choose a type</option><option value="wallet">Wallet</option><option value="beneficiary">Beneficiary</option>
+            </select></label>
+            <label>Destination<select name="destination" required><option value="">Choose a Wallet or Beneficiary</option></select></label>
+            <label>Type<select name="type"><option value="fixed">Fixed amount</option><option value="percent">Percentage of salary</option></select></label>
             <label><span id="value-label">Amount (NGN)</span><input name="value" type="number" min="0.01" step="0.01" required></label>
-            <label>Rule label (optional)<input name="ruleLabel" maxlength="80" autocomplete="off" placeholder="Uses the beneficiary’s name"></label>
-            <label>Priority <input name="priority" type="number" value="100" min="1" max="999" step="1" required aria-describedby="rule-priority-help"></label>
-            <small id="rule-priority-help">Lower numbers run first.</small>
-            <button disabled>Add rule</button>
+            <label>Rule name<input name="name" maxlength="80" required></label>
+            <label>Priority<input name="priority" type="number" value="1" min="1" max="10" step="1" required aria-describedby="rule-priority-help"></label>
+            <small id="rule-priority-help">Priority 1 runs first. For ties, the earlier rule runs first.</small>
+            <p id="rule-activation-message" hidden></p>
+            <div class="actions">
+              <button type="submit" name="action" value="draft" id="save-rule-draft" disabled>Save draft</button>
+              <button type="submit" name="action" value="activate" class="secondary" id="activate-rule" disabled>Review and activate</button>
+              <a id="cancel-rule" href="/pages/split-rules.html" hidden>Cancel</a>
+            </div>
           </form>
+          <section id="rule-activity" hidden>
+            <div class="section-head"><h2>Recent executions</h2><a id="rule-activity-link">View transactions</a></div>
+            <ul class="rows" id="rule-activity-list"></ul>
+          </section>
         </section>
-        <section class="card" id="run-split"><h2>Run a salary split</h2>
-          <p>Each pay cycle can run once. The remainder stays in your collection wallet.</p>
-          <p id="split-balance"></p><form method="post" id="split-form"><label>Amount (NGN)<input name="amount" type="number" min="0.01" step="0.01" required></label>
-            <label>Pay cycle reference<input name="cycle" maxlength="40" required></label>
-            <button disabled>Run split</button>
-          </form>
+        <section class="card" id="run-split"><h2>Monthly split</h2>
+          <p id="expected-salary"></p><p id="expected-split"></p>
+          <p id="split-queued"></p>
+          <form method="post" id="run-salary-form" hidden><button type="submit" disabled>Run Now</button></form>
         </section>
       </div>
+      <section class="card" id="split-history">
+        <h2>Split history</h2><ul class="rows" id="split-history-list"></ul>
+        <div class="actions" id="split-pagination" hidden>
+          <button type="button" class="secondary" id="split-previous">Previous</button><span id="split-page"></span>
+          <button type="button" class="secondary" id="split-next">Next</button>
+        </div>
+      </section>
     </main>
   </div>
 </body>

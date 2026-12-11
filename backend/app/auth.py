@@ -1,9 +1,71 @@
+import logging
+import secrets
+import time
+from urllib.parse import urlsplit
+
 from .database import transaction
-from .integrations import supabase
+from .integrations import resend, supabase
 from .models import audit, user
-from .security import new_id, password_hash, password_matches
+from .security import new_id, password_hash, password_matches, token_hash
 from .services import notification_service
-from .validation import AppError, credentials, email_address, timestamp
+from .validation import AppError, credentials, email_address, person_names, text_field, timestamp
+
+
+def issue_challenge(db, uid, purpose, *, cooldown=0):
+    value = secrets.token_urlsafe(32)
+    now = int(time.time())
+    changed = db.execute(
+        """INSERT INTO auth_challenges(user_id, purpose, digest, expires_at, issued_at) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(user_id, purpose) DO UPDATE SET digest = excluded.digest, expires_at = excluded.expires_at,
+           issued_at = excluded.issued_at WHERE auth_challenges.issued_at <= ?""",
+        (uid, purpose, token_hash(value), now + (3600 if purpose == "email" else 1800), now, now - cooldown),
+    ).rowcount
+    return value if changed else None
+
+
+def consume_challenge(db, data, purpose):
+    digest = token_hash(text_field(data, "token", "confirmation token", 100))
+    row = db.execute(
+        "DELETE FROM auth_challenges WHERE digest = ? AND purpose = ? AND expires_at > ? RETURNING user_id",
+        (digest, purpose, int(time.time())),
+    ).fetchone()
+    if not row:
+        raise AppError(400, "This link has expired or was already used. Request a new one.")
+    return row["user_id"]
+
+
+def send_challenge(settings, email, value, *, password=False):
+    origin = settings.public_url or f"http://localhost:{settings.port}"
+    url = urlsplit(origin)
+    if (not url.hostname or url.username or url.password or url.path or url.query or url.fragment
+            or (url.scheme != "https" and (url.scheme != "http" or url.hostname not in {"localhost", "127.0.0.1"}))):
+        raise AppError(503, "Configure the PaySplit public origin before sending account links.")
+    subject = "Reset your PaySplit admin password" if password else "Confirm your PaySplit email"
+    path = "/pages/admin-login.html#reset=" if password else "/#verify-email="
+    resend.send_email(settings, email, subject, f"{subject} using this link\n\n{origin}{path}{value}",
+                      "paysplit-account-" + token_hash(value))
+
+
+def email_pending(req, account, *, send):
+    result = {"confirmationRequired": True}
+    sender = req.settings.resend_key and req.settings.email_from
+    demo = not sender and req.settings.kyc_mode == "demo"
+    if demo or (sender and send):
+        value = issue_challenge(req.db, account["id"], "email", cooldown=0 if demo else 60)
+        if demo:
+            result["demoToken"] = value
+        elif value:
+            send_challenge(req.settings, account["email"], value)
+    return result
+
+
+def confirm_email(req):
+    with transaction(req.db):
+        uid = consume_challenge(req.db, req.data, "email")
+        req.db.execute("UPDATE users SET email_verified = 1 WHERE id = ? AND role = 'member'", (uid,))
+        audit.record(req.db, uid, "email_verified")
+        notification_service.welcome(req.db, uid)
+    return 200, {"ok": True}
 
 
 def start_account_session(db, account, registering):
@@ -11,14 +73,17 @@ def start_account_session(db, account, registering):
     audit.record(db, account["id"], "registered" if registering else "signed_in")
     if not registering:
         notification_service.record(db, account["id"], "login-" + new_id(), "New PaySplit sign-in",
-                                    "A new sign-in to your PaySplit account was recorded.")
+                                    "A new sign-in to your PaySplit account was recorded.", required=True)
     return 200, result
 
 
 def authenticate(req, registering):
     name, email, password = credentials(req.data, registering)
+    named = registering and ("firstName" in req.data or "lastName" in req.data or not req.settings.legacy_demo)
+    first, last = person_names(req.data) if named else ("", "")
     if req.settings.public_features()["auth"] == "supabase":
-        identity = supabase.authenticate(req.settings, email, password, name)
+        metadata = {"first_name": first, "last_name": last} if named else None
+        identity = supabase.authenticate(req.settings, email, password, name, profile=metadata)
         if identity is None:
             return 200, {"confirmationRequired": True}
         with transaction(req.db):
@@ -31,20 +96,36 @@ def authenticate(req, registering):
             if not account:
                 if user.by_email(req.db, email):
                     raise AppError(409, "That address is already linked to another account.")
-                metadata = identity.get("user_metadata") or {}
+                metadata = identity.get("user_metadata")
+                metadata = metadata if isinstance(metadata, dict) else {}
                 display = str(metadata.get("name") or name or "PaySplit member")[:80]
-                account = user.create(req.db, display, email, "external")
+                account = user.create(req.db, display, email, "external",
+                                      first_name=str(metadata.get("first_name") or first)[:40],
+                                      last_name=str(metadata.get("last_name") or last)[:40])
                 req.db.execute("INSERT INTO auth_identities VALUES (?, ?)", (identity["id"], account["id"]))
+                if not req.settings.legacy_demo:
+                    audit.record(req.db, account["id"], "registered")
+                    audit.record(req.db, account["id"], "email_verified")
+                    notification_service.welcome(req.db, account["id"])
             return start_account_session(req.db, account, registering)
+    pending = None
     with transaction(req.db):
         account = user.by_email(req.db, email)
         if registering:
             if account:
                 raise AppError(409, "An account with that email already exists.")
-            account = user.create(req.db, name, email, password_hash(password))
-        elif not account or not password_matches(password, account["password_hash"]):
+            if named and req.settings.kyc_mode != "demo" and not (req.settings.resend_key and req.settings.email_from):
+                raise AppError(503, "Configure Supabase Auth or a verification email sender before registration.")
+            account = user.create(req.db, name, email, password_hash(password), first_name=first, last_name=last,
+                                  verified=not named)
+            if named:
+                audit.record(req.db, account["id"], "registered")
+        elif not account or account["role"] != "member" or not password_matches(password, account["password_hash"]):
             raise AppError(401, "Email or password is incorrect.")
-        return start_account_session(req.db, account, registering)
+        if account["email_verified"]:
+            return start_account_session(req.db, account, registering)
+        pending = account
+    return 200, email_pending(req, pending, send=registering)
 
 
 def register(req):
@@ -57,7 +138,16 @@ def login(req):
 
 def resend_confirmation(req):
     if req.settings.public_features()["auth"] != "supabase":
-        raise AppError(400, "Local PaySplit accounts can sign in without email confirmation.")
+        email = email_address(req.data)
+        if not (req.settings.resend_key and req.settings.email_from):
+            raise AppError(400, "Sign in with your password to request a new demo verification code.")
+        account = user.by_email(req.db, email)
+        if account and account["role"] == "member" and not account["email_verified"]:
+            try:
+                email_pending(req, account, send=True)
+            except AppError:
+                logging.warning("Could not send a PaySplit email confirmation.")
+        return 200, {"ok": True}
     supabase.resend_confirmation(req.settings, email_address(req.data))
     return 200, {"ok": True}
 
@@ -67,7 +157,22 @@ def logout(req):
     return 200, {"ok": True}
 
 
+def confirm_current_password(req):
+    password = req.data.get("currentPassword")
+    if not isinstance(password, str) or not 10 <= len(password) <= 1024:
+        raise AppError(400, "Enter your current password to confirm this change.")
+    identity = req.db.execute("SELECT subject FROM auth_identities WHERE user_id = ?", (req.uid,)).fetchone()
+    if identity:
+        verified = supabase.authenticate(req.settings, req.user["email"], password)
+        if not verified or verified["id"] != identity["subject"]:
+            raise AppError(403, "The current password could not be confirmed.")
+    elif not password_matches(password, req.user["password_hash"]):
+        raise AppError(403, "The current password is incorrect.")
+
+
 def delete_account(req):
+    if not req.settings.legacy_demo:
+        confirm_current_password(req)
     with transaction(req.db):
         account = user.session_user(req.db, req.token)
         if account is None:
@@ -75,10 +180,19 @@ def delete_account(req):
         uid = account["id"]
         active_payout = req.db.execute(
             """SELECT 1 FROM payouts p JOIN transactions t ON t.id = p.transaction_id
-               WHERE t.user_id = ? AND p.lease_until > ? LIMIT 1""",
+               WHERE t.user_id = ? AND (p.lease_until > ? OR t.status IN ('pending', 'retrying', 'approval_required')) LIMIT 1""",
             (uid, timestamp()),
         ).fetchone()
         if active_payout:
-            raise AppError(409, "A Paystack payout check is running. Try again once it finishes.")
-        user.delete_account(req.db, uid)
+            raise AppError(409, "A Paystack payout is still being reconciled. Try again once it finishes.")
+        if req.db.execute(
+            """SELECT 1 FROM salary_accounts WHERE user_id = ? AND provider = 'paystack'
+               AND (account_number IS NOT NULL OR provision_lease > ?)""", (uid, timestamp()),
+        ).fetchone():
+            raise AppError(409, "Contact support to close your Paystack salary account before deleting your profile.")
+        if req.settings.legacy_demo:
+            user.delete_account(req.db, uid)
+        else:
+            user.close_account(req.db, uid)
+            audit.record(req.db, uid, "account_closed")
     return 200, {"ok": True}

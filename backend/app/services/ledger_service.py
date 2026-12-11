@@ -1,6 +1,19 @@
+from dataclasses import dataclass
+
 from ..models import audit, ledger, wallet
 from ..validation import AppError, major_units, timestamp
 from . import notification_service, payout_service
+
+
+@dataclass(frozen=True)
+class Allocation:
+    rule: dict
+    amount_minor: int
+    status: str = "completed"
+    requested_minor: int | None = None
+    outcome: str | None = None
+    wallet_account: str | None = None
+    available_minor: int | None = None
 
 
 def credit(db, uid, amount_minor, reference):
@@ -16,20 +29,27 @@ def credit(db, uid, amount_minor, reference):
     return {"balance": major_units(wallet.balance_minor(db, uid)), "duplicate": bool(existing)}
 
 
-def record_split(db, uid, cycle, allocations, payouts, source):
+def record_split(db, uid, cycle, allocations, payouts, source, *, income_minor=None):
     """Called inside the split engine's balance-checking write transaction."""
-    total = sum(amount for _, amount in allocations)
+    total = sum(entry.amount_minor for entry in allocations)
     created = timestamp()
     description = "Automatic salary split" if source == "scheduled" else "Manual salary split"
+    status = payout_service.split_status({entry.status for entry in allocations})
     split_id = ledger.append(db, uid, "split", -total, description, created, cycle=cycle,
-                             status="pending" if payouts else "completed")
-    for rule, amount in allocations:
+                             status=status, requested_minor=income_minor)
+    for entry in allocations:
+        rule = entry.rule
         recipient = payouts.get(rule["id"])
-        entry_id = ledger.append(db, uid, "transfer", -amount, rule["name"], created, destination=rule["destination"],
-                                 split_id=split_id, rule_type=rule["type"], status="pending" if recipient else "completed")
+        entry_id = ledger.append(
+            db, uid, "transfer", -entry.amount_minor, rule["name"], created, destination=rule["destination"],
+            split_id=split_id, rule_type=rule["type"], status=entry.status, wallet_account=entry.wallet_account,
+            requested_minor=entry.requested_minor, outcome=entry.outcome,
+            rule_id=rule["id"], wallet_id=rule["walletId"], beneficiary_id=rule["beneficiaryId"], priority=rule["priority"],
+            category=rule["category"], available_minor=entry.available_minor,
+        )
         if recipient:
-            payout_service.enqueue(db, entry_id, recipient, amount)
+            payout_service.enqueue(db, entry_id, recipient, entry.amount_minor, narration=rule["narration"])
     audit.record(db, uid, "split_" + source, split_id)
-    if not payouts:
-        notification_service.split_finished(db, split_id, "completed")
+    if status != "pending":
+        notification_service.split_finished(db, split_id, status)
     return split_id

@@ -4,7 +4,7 @@ from ..database import transaction
 from ..integrations import didit, dojah
 from ..models import audit
 from ..validation import AppError, timestamp
-from . import notification_service
+from . import notification_service, regions
 
 
 def setup_issue(settings):
@@ -31,30 +31,60 @@ def current_check(db, uid, settings):
                          WHERE user_id = ? AND provider = ? AND workflow = ?""", scope(uid, settings)).fetchone()
 
 
+def member_settings(db, uid, settings):
+    member = db.execute("SELECT country, identity_method FROM users WHERE id = ? AND closed_at IS NULL", (uid,)).fetchone()
+    return member, regions.for_member(settings, member) if member else None
+
+
+def choose_method(db, uid, settings, method):
+    member, regional = member_settings(db, uid, settings)
+    region = regions.supported(settings).get((member["country"] or "NG") if member else "NG")
+    if not region or not isinstance(method, str) or method not in {item["code"] for item in region["methods"]}:
+        raise AppError(400, "Choose an available identity verification method.")
+    with transaction(db):
+        member, regional = member_settings(db, uid, settings)
+        current = current_check(db, uid, regional) if regional else None
+        if current and current["status"] in {"approved", "pending"} and member["identity_method"] not in (None, method):
+            raise AppError(409, "Resume the identity verification already in progress.")
+        db.execute("UPDATE users SET identity_method = ? WHERE id = ?", (method, uid))
+
+
 def status(db, uid, settings):
+    member, configured = member_settings(db, uid, settings)
+    if configured is None:
+        return {"mode": "unconfigured", "status": "setup_required", "stage": "action_required", "kyc": False,
+                "identityPassed": False, "livenessPassed": False, "livenessRequired": True,
+                "message": "Choose a supported country and complete the required verification."}
+    settings = configured
     mode = settings.kyc_mode
-    result = {"mode": mode, "status": "not_started", "kyc": False, "identityPassed": False, "livenessPassed": False}
+    result = {"mode": mode, "status": "not_started", "stage": "not_started", "kyc": False,
+              "identityPassed": False, "livenessPassed": False, "livenessRequired": settings.liveness_required,
+              "identityMethod": member["identity_method"]}
     issue = setup_issue(settings)
     if issue:
-        return {**result, "status": "setup_required", "message": issue}
+        return {**result, "status": "setup_required", "stage": "action_required", "message": issue}
     if mode == "demo":
         # A web or scheduler process started without its environment must not downgrade a hosted account.
         row = db.execute("""SELECT kyc,
                             EXISTS(SELECT 1 FROM auth_identities WHERE user_id = users.id) OR
                             EXISTS(SELECT 1 FROM checkout_intents WHERE user_id = users.id) OR
+                            EXISTS(SELECT 1 FROM salary_accounts WHERE user_id = users.id AND provider = 'paystack') OR
                             EXISTS(SELECT 1 FROM kyc_requests WHERE user_id = users.id) OR
                             EXISTS(SELECT 1 FROM kyc_checks WHERE user_id = users.id) AS hosted
                             FROM users WHERE id = ?""", (uid,)).fetchone()
         if row and row["hosted"]:
-            return {**result, "mode": "unconfigured", "status": "setup_required",
+            return {**result, "mode": "unconfigured", "status": "setup_required", "stage": "action_required",
                     "message": "Load the sandbox provider settings to verify this account."}
         if row and row["kyc"]:
-            result.update(kyc=True, status="demo_complete")
+            result.update(kyc=True, status="demo_complete", stage="approved")
     else:
         row = current_check(db, uid, settings)
         if row:
             identity, liveness = bool(row["identity_passed"]), bool(row["liveness_passed"])
-            result.update(status=row["status"], identityPassed=identity, livenessPassed=liveness,
+            stage = {"pending": "in_progress", "approved": "approved", "declined": "rejected", "incomplete": "action_required"}
+            current_stage = "reverification_required" if row["review_state"] == "profile_changed" else row["review_state"]
+            result.update(status=row["status"], stage=current_stage or stage[row["status"]],
+                          identityPassed=identity, livenessPassed=liveness,
                           kyc=row["status"] == "approved" and identity and liveness)
     return result
 
@@ -77,7 +107,7 @@ def save_request(db, uid, settings, reference, previous):
     db.execute("""INSERT INTO kyc_checks (user_id, provider, workflow, reference, status, updated_at)
                   VALUES (?, ?, ?, ?, 'pending', ?)
                   ON CONFLICT(user_id, provider, workflow) DO UPDATE SET reference = excluded.reference,
-                    status = 'pending', identity_passed = 0, liveness_passed = 0, updated_at = excluded.updated_at
+                    status = 'pending', identity_passed = 0, liveness_passed = 0, updated_at = excluded.updated_at, review_state = NULL
                   WHERE kyc_checks.status IN ('declined', 'incomplete') AND kyc_checks.reference = ?
                     AND kyc_checks.reference <> excluded.reference""",
                (*scope(uid, settings), reference, timestamp(), previous["reference"] if previous else None))
@@ -87,13 +117,13 @@ def sync_didit(db, uid, settings, row):
     decision, url = didit.decision(settings, uid, row["reference"])
     # A slow provider response must not overwrite a newer decision or a replacement session.
     with transaction(db):
-        changed = db.execute("""UPDATE kyc_checks SET status = ?, identity_passed = ?, liveness_passed = ?, updated_at = ?
+        changed = db.execute("""UPDATE kyc_checks SET status = ?, identity_passed = ?, liveness_passed = ?, review_state = ?, updated_at = ?
                                 WHERE user_id = ? AND provider = ? AND workflow = ? AND reference = ? AND updated_at = ?""",
                              (*decision, timestamp(), *scope(uid, settings), row["reference"], row["updated_at"])).rowcount
         if not changed:
             now = current_check(db, uid, settings)
             if (not now or now["reference"] != row["reference"]
-                    or (now["status"], now["identity_passed"], now["liveness_passed"]) != decision):
+                    or (now["status"], now["identity_passed"], now["liveness_passed"], now["review_state"]) != decision):
                 raise AppError(409, "Verification changed during this request. Refresh your status and try again.")
         elif row["status"] != decision[0]:
             audit.record(db, uid, "verification_" + decision[0])
@@ -111,11 +141,12 @@ def start(db, user, settings):
     if initial["kyc"]:
         return initial
 
+    _, settings = member_settings(db, uid, settings)
     if initial["mode"] == "didit":
         row = current_check(db, uid, settings)
         if row and row["status"] == "pending":
             result, url = sync_didit(db, uid, settings, row)
-            if result["status"] == "pending":
+            if result["status"] == "pending" and result["stage"] != "pending_review":
                 result["url"] = didit.hosted_url(url)
             return result
         reference, url = didit.create(settings, uid)
@@ -141,10 +172,11 @@ def start(db, user, settings):
 
 
 def refresh(db, uid, settings):
-    if settings.kyc_mode == "didit" and not setup_issue(settings):
-        row = current_check(db, uid, settings)
-        if row:
-            result, _ = sync_didit(db, uid, settings, row)
+    _, regional = member_settings(db, uid, settings)
+    if regional and regional.kyc_mode == "didit" and not setup_issue(regional):
+        row = current_check(db, uid, regional)
+        if row and row["review_state"] != "profile_changed":
+            result, _ = sync_didit(db, uid, regional, row)
             return result
     return status(db, uid, settings)
 

@@ -42,9 +42,11 @@ class SplitTests(ApiCase):
         rule = self.post("/api/rules", data)
         self.assertEqual((rule["name"], rule["destination"], rule["beneficiaryId"]),
                          ("Taylor Example", "Taylor Example", other_account["id"]))
-        custom = self.post("/api/rules", {**data, "name": "Family support"})
+        self.post("/api/rules", {**data, "name": "Family support"}, 409)
+        code, custom = self.call("PATCH", "/api/rules/" + rule["id"], {"name": "Family support"})
+        self.assertEqual(code, 200)
         self.assertEqual((custom["name"], custom["destination"]), ("Family support", "Taylor Example"))
-        self.assertEqual([item["beneficiaryId"] for item in self.state()["rules"]], [other_account["id"]] * 2)
+        self.assertEqual([item["beneficiaryId"] for item in self.state()["rules"]], [other_account["id"]])
 
         self.register("other@example.test")
         self.post("/api/rules", data, 400)

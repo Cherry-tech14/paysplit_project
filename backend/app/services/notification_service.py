@@ -6,22 +6,40 @@ from ..models.transaction import split_receipt
 from ..validation import AppError, major_units, timestamp
 
 
-def record(db, uid, event_id, title, message, *, split_id=None):
+def record(db, uid, event_id, title, message, *, split_id=None, required=False):
     db.execute(
-        """INSERT INTO notifications(id, user_id, split_id, title, message, created_at)
-           VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
-        (event_id, uid, split_id, title, message, timestamp()),
+        """INSERT INTO notifications(id, user_id, split_id, title, message, created_at, required_email)
+           VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
+        (event_id, uid, split_id, title, message, timestamp(), required),
     )
+
+
+def welcome(db, uid):
+    record(db, uid, "welcome-" + uid, "Welcome to PaySplit", "Your email is confirmed. Sign in to finish setting up your profile.")
+
+
+def disbursement_receipt(db, payout):
+    amount = major_units(payout["amount_minor"])
+    record(db, payout["user_id"], "disbursement-" + payout["transaction_id"], "Beneficiary transfer receipt",
+           f"A transfer of NGN {amount:,.2f} was confirmed. Open Transactions to view its receipt.",
+           split_id=payout["split_id"])
 
 
 def split_finished(db, split_id, status):
     split = db.execute("SELECT user_id, split_cycle, amount_minor FROM transactions WHERE id = ?", (split_id,)).fetchone()
     titles = {"completed": "Salary split completed", "partial": "Salary split partially completed", "failed": "Salary split failed"}
-    if status == "completed":
+    details = split_receipt(db, split["user_id"], split_id)
+    if "remaining" in details:
+        message = (f"Your split for {split['split_cycle']} allocated NGN {details['walletAllocated']:,.2f} to Wallets "
+                   f"and confirmed NGN {details['beneficiaryTransferred']:,.2f} in Beneficiary transfers.")
+        if details["simulated"]:
+            message += f" Simulated transfers total NGN {details['simulated']:,.2f}."
+        message += f" NGN {details['remaining']:,.2f} remains from this salary payment."
+    elif status == "completed":
         amount = major_units(abs(split["amount_minor"]))
         message = f"Your split for {split['split_cycle']} allocated ₦{amount:,.2f}."
     else:
-        message = f"Review the receipt for {split['split_cycle']} to see which allocations were returned."
+        message = f"Review the receipt for {split['split_cycle']} for allocation outcomes and the salary remaining."
     record(db, split["user_id"], f"split-{status}-{split_id}", titles[status], message, split_id=split_id)
 
 
@@ -45,7 +63,7 @@ def verification_result(db, uid, reference, status):
     if status in titles:
         reference_hash = sha256(reference.encode()).hexdigest()[:32]
         record(db, uid, f"verification-{uid}-{reference_hash}-{status}", titles[status],
-               "Open Verification in PaySplit for the identity and liveness results.")
+               "Open Verification in PaySplit for the identity and liveness results.", required=True)
 
 
 def unread_count(db, uid):
@@ -68,7 +86,9 @@ def deliver_pending(db, settings):
         return 0
     pending = db.execute(
         """SELECT n.id, n.title, n.message, u.email FROM notifications n JOIN users u ON u.id = n.user_id
-           WHERE n.email_sent_at IS NULL AND n.email_after <= ? ORDER BY n.created_at, n.rowid LIMIT 20""",
+           WHERE n.email_sent_at IS NULL AND n.email_after <= ? AND u.closed_at IS NULL
+           AND (n.required_email = 1 OR u.email_notifications = 1)
+           ORDER BY n.created_at, n.rowid LIMIT 20""",
         (int(time.time()),),
     ).fetchall()
     sent = 0
@@ -77,7 +97,9 @@ def deliver_pending(db, settings):
         retry_after = now + 300
         claimed = db.execute(
             """UPDATE notifications SET email_after = ?
-               WHERE id = ? AND email_sent_at IS NULL AND email_after <= ?""",
+               WHERE id = ? AND email_sent_at IS NULL AND email_after <= ?
+               AND EXISTS (SELECT 1 FROM users u WHERE u.id = notifications.user_id AND u.closed_at IS NULL
+                           AND (notifications.required_email = 1 OR u.email_notifications = 1))""",
             (retry_after, notice["id"], now),
         ).rowcount
         if not claimed:
@@ -100,16 +122,21 @@ def email_receipt(req, split_id):
         raise AppError(404, "Split receipt not found.")
     split = receipt["split"]
     subject = f"PaySplit receipt for {split['cycle']}"
-    has_payouts = any(entry["payoutReference"] for entry in receipt["allocations"])
-    if has_payouts:
-        allocated = major_units(sum(abs(entry["amountMinor"]) for entry in receipt["allocations"]
-                                    if entry["status"] not in {"failed", "reversed"}))
-        lines = [subject, f"Split status: {split['status']}", f"Total allocated: NGN {allocated:,.2f}", ""]
+    detailed = "salaryAmount" in receipt or any(entry["payoutReference"] for entry in receipt["allocations"])
+    if detailed:
+        allocated = receipt["walletAllocated"] + receipt["beneficiaryTransferred"]
+        lines = [subject, f"Split status: {split['status']}", f"Successful allocations: NGN {allocated:,.2f}",
+                 f"Awaiting confirmation: NGN {receipt['pending']:,.2f}",
+                 f"Simulated transfers: NGN {receipt['simulated']:,.2f}", ""]
     else:
         lines = [subject, f"Total distributed: NGN {abs(split['amount']):,.2f}", ""]
     for entry in receipt["allocations"]:
-        status = f" ({entry['status'].replace('_', ' ')})" if entry["payoutReference"] else ""
+        status = f" ({entry['status'].replace('_', ' ')})" if detailed else ""
         lines.append(f"{entry['description']} ({entry['destination']}): NGN {abs(entry['amount']):,.2f}{status}")
+        if entry["outcome"]:
+            lines.append(entry["outcome"])
+    if "remaining" in receipt:
+        lines.append(f"Salary remaining: NGN {receipt['remaining']:,.2f}")
     message = "\n".join(lines)
-    key = split_id + "-" + sha256(message.encode()).hexdigest()[:16] if has_payouts else split_id
+    key = split_id + "-" + sha256(message.encode()).hexdigest()[:16] if detailed else split_id
     return resend.send_receipt(req.settings, req.user["email"], subject, message, key)

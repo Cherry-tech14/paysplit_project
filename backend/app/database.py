@@ -28,6 +28,10 @@ def transaction(db, *, write=True):
 
 def initialize(path):
     path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.touch(mode=0o600, exist_ok=False)
+    except FileExistsError:
+        pass
     with connect(path) as db, transaction(db):
         version = db.execute("PRAGMA user_version").fetchone()[0]
         for script in sorted((BACKEND / "migrations").glob("[0-9]*.sql")):

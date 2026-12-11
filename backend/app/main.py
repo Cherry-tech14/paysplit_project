@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Event, Lock, Thread
 from time import monotonic
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 if not __package__:  # Also support python3 backend/app/main.py from a checkout.
     import sys
@@ -20,13 +20,16 @@ from .database import connect, initialize, transaction
 from .integrations import paystack
 from .models.user import session_user
 from .routes import ROUTES
-from .services import payment_service, payout_service
+from .services import payment_service, payout_service, salary_accounts
+from .services.documents import Download
 from .services.kyc_service import receive
 from .tasks.scheduled_splits import run_periodically
 from .validation import AppError
 
-PUBLIC = {("POST", "/api/register"), ("POST", "/api/login"), ("POST", "/api/resend-confirmation")}
-RATE_LIMITED = PUBLIC | {("POST", "/api/kyc/start"), ("POST", "/api/payments/checkout")}
+PUBLIC = {("POST", path) for path in ("/api/register", "/api/login", "/api/resend-confirmation", "/api/confirm-email",
+                                     "/api/admin/login", "/api/admin/password-reset", "/api/admin/password-reset/confirm")}
+RATE_LIMITED = PUBLIC | {("POST", "/api/kyc/start"), ("POST", "/api/payments/checkout"),
+                         ("POST", "/api/salary/account"), ("POST", "/api/beneficiaries/resolve")}
 ASSETS = {
     "/": "index.html",
     "/pages/login.html": "index.html",
@@ -34,6 +37,7 @@ ASSETS = {
     "/css/auth.css": "styles.css",
     "/css/dashboard.css": "styles.css",
     "/css/responsive.css": "styles.css",
+    "/pages/wallets.html": "pages/savings.html",
     "/app.js": "js/dashboard.js",
 }
 
@@ -54,7 +58,7 @@ class Request:
         return self.user["id"]
 
 
-def dispatch(settings, method, path, headers, raw=b""):
+def dispatch(settings, method, path, headers, raw=b"", *, query=""):
     if (method, path) == ("GET", "/api/health"):
         return 200, {"ok": True, "providerMode": settings.public_features()["payments"]}
     if (method, path) == ("POST", "/api/kyc/webhook"):
@@ -67,6 +71,8 @@ def dispatch(settings, method, path, headers, raw=b""):
             with connect(settings.database) as db:
                 if kind == "charge.success":
                     payment_service.receive_checkout(db, settings, reference)
+                elif kind == "salary.charge":
+                    salary_accounts.receive(db, settings, reference)
                 else:
                     payout_service.receive(db, settings, reference)
         return 200, {"ok": True}
@@ -83,13 +89,23 @@ def dispatch(settings, method, path, headers, raw=b""):
         raise AppError(400, "Invalid JSON request.") from None
     if not isinstance(data, dict):
         raise AppError(400, "Expected a JSON object.")
+    if method == "GET" and query:
+        try:
+            data.update(parse_qsl(query, max_num_fields=20))
+        except ValueError:
+            raise AppError(400, "Invalid query parameters.") from None
     auth_header = headers.get("Authorization", "")
     token = auth_header[7:] if auth_header.startswith("Bearer ") else ""
     consistent_read = method == "GET" and path != "/api/banks"
     with connect(settings.database) as db, (transaction(db, write=False) if consistent_read else nullcontext()):
         actor = session_user(db, token) if token else None
-        if route not in PUBLIC and actor is None:
-            raise AppError(401, "Sign in to continue.")
+        if route not in PUBLIC:
+            if actor is None:
+                raise AppError(401, "Sign in to continue.")
+            admin_endpoint = path.startswith("/api/admin/")
+            is_admin = actor["role"] == "admin"
+            if admin_endpoint != is_admin and route != ("POST", "/api/logout"):
+                raise AppError(403, "This account does not have access to that area.")
         return ROUTES[route](Request(settings, db, data, token, actor, resource_id))
 
 
@@ -116,10 +132,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
 
-    def send_bytes(self, status, content, kind):
+    def send_bytes(self, status, content, kind, *, filename=None):
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(content)))
+        if filename:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -137,7 +155,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_request(self):
         try:
-            path = unquote(urlsplit(self.path).path)
+            address = urlsplit(self.path)
+            path = unquote(address.path)
             if not path.startswith("/api/") and self.command == "GET":
                 return self.serve_static(path)
             if (self.command, path) in RATE_LIMITED and not self.request_limit.allow((self.client_address[0], path)):
@@ -148,7 +167,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise AppError(400, "Invalid Content-Length.") from None
             if not 0 <= length <= 1_000_000:
                 raise AppError(413, "Request too large.")
-            status, result = dispatch(self.server.settings, self.command, path, self.headers, self.rfile.read(length))
+            status, result = dispatch(self.server.settings, self.command, path, self.headers, self.rfile.read(length),
+                                      query=address.query)
         except AppError as error:
             status, result = error.status, error.payload()
         except sqlite3.OperationalError:
@@ -157,9 +177,11 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             logging.exception("Request failed")
             status, result = 500, {"error": "The request could not be completed."}
+        if isinstance(result, Download):
+            return self.send_bytes(status, result.content, result.content_type, filename=result.filename)
         self.send_bytes(status, json.dumps(result, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
-    do_GET = do_POST = do_DELETE = handle_request
+    do_GET = do_POST = do_PATCH = do_DELETE = handle_request
 
 
 def serve():
@@ -168,8 +190,7 @@ def serve():
     with ThreadingHTTPServer(("0.0.0.0", settings.port), Handler) as server:
         server.settings = settings
         stop = Event()
-        if settings.paystack_key or (settings.resend_key and settings.email_from):
-            Thread(target=run_periodically, args=(settings, stop), name="paysplit-jobs", daemon=True).start()
+        Thread(target=run_periodically, args=(settings, stop), name="paysplit-jobs", daemon=True).start()
         print(f"PaySplit running at http://localhost:{server.server_port}", flush=True)
         try:
             server.serve_forever()

@@ -17,6 +17,7 @@ class LedgerTests(ApiCase):
             db.executescript((BACKEND / "migrations/001_schema.sql").read_text())
             db.execute("INSERT INTO users VALUES ('u','Test','old@example.test','unused',1)")
             db.execute("INSERT INTO rules VALUES ('r','u','Reserve','savings',5,'Reserve',1)")
+            db.execute("INSERT INTO rules VALUES ('r2','u','Extra reserve','savings',2,'Reserve',1)")
             for ident, kind, amount in (("p", "payin", 15), ("s", "split", -5), ("t", "transfer", -5)):
                 db.execute("""INSERT INTO transactions(id,user_id,type,amount,status,created_at,description,destination)
                            VALUES (?,'u',?,?,'completed','2025-01-01','Reserve','Reserve')""",
@@ -28,6 +29,8 @@ class LedgerTests(ApiCase):
             self.assertEqual(db.execute("SELECT COUNT(*) FROM transactions").fetchone()[0], 3)
             self.assertTrue(savings_exists(db, "u"))
             self.assertEqual(db.execute("SELECT value_minor FROM rules WHERE id = 'r'").fetchone()[0], 500)
+            rules = db.execute("SELECT wallet_id, active, archived FROM rules ORDER BY id").fetchall()
+            self.assertEqual([tuple(rule) for rule in rules], [("savings-u", 1, 0), ("savings-u", 0, 1)])
             self.assertEqual(db.execute("SELECT COUNT(*) FROM ledger_postings").fetchone()[0], 6)
             self.assertEqual(db.execute("""SELECT transaction_id FROM ledger_postings GROUP BY transaction_id
                                           HAVING SUM(amount_minor) <> 0 OR COUNT(*) <> 2""").fetchall(), [])
@@ -59,7 +62,7 @@ class LedgerTests(ApiCase):
         self.post("/api/rules", {"type": "fixed", "name": "Bills", "value": 2})
         command = [sys.executable, "-B", "-m", "backend.app.tasks.scheduled_splits",
                    "--user-id", uid, "--amount", "10", "--cycle", "monthly"]
-        env = {"PAYSplit_DB": str(self.settings.database)}
+        env = {"PAYSplit_DB": str(self.settings.database), "PAYSplit_LEGACY_DEMO": "1"}
         blocked = subprocess.run(command, env={**env, "NINJA_API_KEY": "test"}, cwd=BACKEND.parent,
                                  capture_output=True, text=True)
         self.assertEqual(blocked.returncode, 1)

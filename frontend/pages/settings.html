@@ -22,19 +22,53 @@
         <button id="sign-out" class="secondary">Sign out</button>
         <button type="button" id="export-account" class="secondary" disabled>Download account data</button>
       </section>
+      <section class="card" id="profile">
+        <h2>Profile and salary schedule</h2>
+        <form id="profile-form" method="post">
+          <div class="form-pair">
+            <label>First name<input name="firstName" autocomplete="given-name" maxlength="40" required></label>
+            <label>Last name<input name="lastName" autocomplete="family-name" maxlength="40" required></label>
+          </div>
+          <div class="form-pair">
+            <label>Country<select name="country" required><option value="">Choose a country</option></select></label>
+            <label>Mobile number<input type="tel" name="phone" autocomplete="tel" placeholder="+234 801 234 5678" maxlength="32" required></label>
+          </div>
+          <label>Expected salary day of the month<input type="number" name="salaryDay" min="1" max="31" step="1" placeholder="Optional" aria-describedby="salary-day-help"></label>
+          <small id="salary-day-help">For shorter months, PaySplit uses the last day.</small>
+          <label id="profile-current-password" hidden>Current password for identity or phone changes
+            <input name="currentPassword" type="password" autocomplete="current-password" maxlength="1024">
+          </label>
+          <button type="submit" disabled>Save profile</button>
+        </form>
+      </section>
+      <section class="card"><h2>Notification preferences</h2>
+        <form id="notification-form" method="post">
+          <label class="checkbox"><input type="checkbox" name="emailNotifications"> Email me optional salary and account updates</label>
+          <p>Verification links and required security or service notices are sent separately.</p>
+          <button type="submit" disabled>Save preferences</button>
+        </form>
+      </section>
       <section class="card"><h2>Identity verification</h2><p id="kyc-summary"></p><a class="button secondary" href="/pages/kyc.html">View verification</a></section>
+      <section class="card" id="settings-salary" hidden>
+        <h2>Salary account</h2><dl id="settings-salary-details"></dl>
+        <div class="actions">
+          <button type="button" class="secondary" id="settings-copy-salary">Copy salary details</button>
+          <button type="button" class="secondary" id="settings-share-salary" hidden>Share salary details</button>
+        </div>
+      </section>
       <section class="card" aria-labelledby="account-deletion-heading">
-        <h2 id="account-deletion-heading">Account deletion</h2>
-        <button type="button" class="danger" id="delete-account" disabled>Delete account</button>
+        <h2 id="account-deletion-heading">Account closure</h2>
+        <button type="button" class="danger" id="delete-account" disabled>Close account</button>
       </section>
       <dialog id="delete-account-dialog" aria-labelledby="delete-account-title" aria-describedby="delete-account-description">
-        <h2 id="delete-account-title">Delete your PaySplit account?</h2>
-        <p id="delete-account-description">This permanently deletes your profile, saved beneficiaries, rules, verification records, and test wallet history from PaySplit. It signs you out on all devices.</p>
+        <h2 id="delete-account-title">Close your PaySplit account?</h2>
+        <p id="delete-account-description">This signs you out on all devices and ends access to your profile. PaySplit retains financial records for auditing.</p>
         <p class="dialog-error" id="delete-account-error" role="alert" hidden></p>
         <form id="delete-account-form" method="dialog">
+          <label>Current password<input name="currentPassword" type="password" autocomplete="current-password" required></label>
           <div class="dialog-actions">
             <button type="button" class="secondary" id="cancel-delete-account" autofocus>Cancel</button>
-            <button type="submit" class="danger" id="confirm-delete-account">Delete account</button>
+            <button type="submit" class="danger" id="confirm-delete-account">Close account</button>
           </div>
         </form>
       </dialog>

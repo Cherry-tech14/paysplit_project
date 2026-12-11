@@ -13,14 +13,15 @@ class ApiCase(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.settings = Settings(Path(directory.name) / "test.sqlite3")
+        self.settings = Settings(Path(directory.name) / "test.sqlite3", legacy_demo=True)
         initialize(self.settings.database)
         self.token = ""
 
     def call(self, method, path, data=None):
         headers = {"Authorization": "Bearer " + self.token} if self.token else {}
+        path, _, query = path.partition("?")
         try:
-            return dispatch(self.settings, method, path, headers, json.dumps(data or {}).encode())
+            return dispatch(self.settings, method, path, headers, json.dumps(data or {}).encode(), query=query)
         except AppError as error:
             return error.status, error.payload()
 

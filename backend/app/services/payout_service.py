@@ -14,23 +14,25 @@ SOURCE = """
 """
 
 
-def enqueue(db, transaction_id, recipient_code, amount_minor):
+def enqueue(db, transaction_id, recipient_code, amount_minor, *, narration=""):
     db.execute(
-        "INSERT INTO payouts(transaction_id, reference, recipient_code, amount_minor) VALUES (?, ?, ?, ?)",
-        (transaction_id, "ps-payout-" + transaction_id, recipient_code, amount_minor),
+        "INSERT INTO payouts(transaction_id, reference, recipient_code, amount_minor, narration) VALUES (?, ?, ?, ?, ?)",
+        (transaction_id, "ps-payout-" + transaction_id, recipient_code, amount_minor, narration),
     )
 
 
-def update_split_status(db, split_id):
-    states = {row[0] for row in db.execute(
-        "SELECT status FROM transactions WHERE split_id = ? AND type = 'transfer'", (split_id,)
-    )}
+def split_status(states):
     if states & OPEN:
-        status = "pending"
-    elif states & {"failed", "reversed"}:
-        status = "partial" if "completed" in states else "failed"
-    else:
-        status = "completed"
+        return "pending"
+    if states & {"failed", "reversed", "skipped"}:
+        return "partial" if states & {"completed", "simulated"} else "failed"
+    return "completed"
+
+
+def update_split_status(db, split_id):
+    status = split_status({row[0] for row in db.execute(
+        "SELECT status FROM transactions WHERE split_id = ? AND type = 'transfer'", (split_id,)
+    )})
     changed = db.execute("UPDATE transactions SET status = ? WHERE id = ? AND status <> ?",
                          (status, split_id, status)).rowcount
     if changed and status != "pending":
@@ -39,7 +41,8 @@ def update_split_status(db, split_id):
 
 def record_status(db, payout, status, message=None, *, submitted=False):
     with transaction(db):
-        entry = db.execute("SELECT status, destination, description FROM transactions WHERE id = ?",
+        entry = db.execute("""SELECT status, destination, description, beneficiary_id, rule_id, rule_priority,
+                              destination_category FROM transactions WHERE id = ?""",
                            (payout["transaction_id"],)).fetchone()
         if entry is None:
             return None
@@ -54,12 +57,18 @@ def record_status(db, payout, status, message=None, *, submitted=False):
         destination = entry["destination"] or entry["description"]
         if status in {"failed", "reversed"}:
             ledger.append(db, payout["user_id"], "refund", payout["amount_minor"], "Payout returned to collection",
-                          timestamp(), reference=payout["reference"], split_id=payout["split_id"])
+                          timestamp(), reference=payout["reference"], split_id=payout["split_id"],
+                          beneficiary_id=entry["beneficiary_id"], rule_id=entry["rule_id"], priority=entry["rule_priority"],
+                          category=entry["destination_category"])
             notification_service.payout_returned(db, payout, destination, status)
         elif status == "retrying" and current != status:
             notification_service.payout_delayed(db, payout, destination)
         if status in {"completed", "failed", "reversed"} and current != status:
             audit.record(db, payout["user_id"], "transfer_" + status, payout["transaction_id"])
+            if status == "completed":
+                notification_service.disbursement_receipt(db, payout)
+        elif status in OPEN:
+            audit.record(db, payout["user_id"], "payout_" + status, payout["transaction_id"])
         update_split_status(db, payout["split_id"])
         return status
 
@@ -88,6 +97,7 @@ def process(db, settings, payout):
             return None
         if payout["status"] in {"failed", "reversed"}:
             return payout["status"]
+        audit.record(db, payout["user_id"], "payout_reconciliation_attempt", transaction_id)
         status = paystack.verify_transfer(settings, payout)
         if status is not None:
             return apply_provider_status(db, payout, status)
@@ -107,6 +117,7 @@ def process(db, settings, payout):
         ).rowcount
         if not ready:
             return payout["status"]
+        audit.record(db, payout["user_id"], "payout_submission_attempt", transaction_id)
         try:
             status = paystack.initiate_transfer(settings, payout)
         except AppError as error:

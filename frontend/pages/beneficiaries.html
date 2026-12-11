@@ -18,22 +18,49 @@
       <h1>Beneficiaries</h1>
       <p id="feedback" role="status" aria-live="polite"></p>
       <div class="columns">
-        <section class="card"><h2>Saved beneficiaries</h2><ul id="beneficiary-list" class="rows"></ul></section>
-        <section class="card"><h2 id="beneficiary-form-heading">Add a beneficiary</h2>
+        <section class="card">
+          <div class="section-head"><h2>Saved beneficiaries</h2><a href="/pages/beneficiaries.html">New beneficiary</a></div>
+          <ul id="beneficiary-list" class="rows"></ul>
+        </section>
+        <section class="card" id="beneficiary-detail" hidden>
+          <h2 id="beneficiary-detail-title"></h2>
+          <dl id="beneficiary-details"></dl>
+          <p class="actions" id="beneficiary-rule"></p>
+          <form method="post" id="beneficiary-edit-form">
+            <label>Full name<input name="name" maxlength="80" required></label>
+            <label>Category<input name="category" maxlength="40" list="beneficiary-categories" required></label>
+            <label>Payment narration (optional)<input name="narration" maxlength="100"></label>
+            <div class="actions">
+              <button type="submit" disabled>Save changes</button>
+              <button class="secondary" type="button" id="edit-payout">Change bank details</button>
+              <button class="danger" type="button" id="delete-beneficiary">Delete beneficiary</button>
+            </div>
+          </form>
+        </section>
+        <section class="card" id="beneficiary-form-card"><h2 id="beneficiary-form-heading">Add a beneficiary</h2>
           <form method="post" id="beneficiary-form">
             <label>Full name<input name="name" maxlength="80" autocomplete="off" required></label>
-            <label class="checkbox" id="new-payout-option" hidden><input name="linkPayout" type="checkbox" disabled> Link for Paystack test payouts</label>
+            <label id="beneficiary-category-field">Category<input name="category" maxlength="40" list="beneficiary-categories" required></label>
             <label id="bank-name-field">Bank name<input name="bank" maxlength="80" required></label>
             <label id="bank-code-field" hidden>Bank
               <select name="bankCode" required disabled><option value="">Choose a bank</option></select>
             </label>
             <label>Account number<input name="account" autocomplete="off" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" minlength="10" required></label>
+            <label>Payment narration (optional)<input name="narration" maxlength="100"></label>
             <small id="beneficiary-form-help">PaySplit keeps only the last four digits.</small>
-            <button id="save-beneficiary" disabled>Save beneficiary</button>
-            <button class="secondary" type="button" id="cancel-payout-link" hidden>Cancel</button>
+            <div class="actions">
+              <button type="submit" id="save-beneficiary" disabled>Save beneficiary</button>
+              <button class="secondary" type="submit" id="beneficiary-save-rule" name="action" value="rule" disabled>Save and create rule</button>
+              <button class="secondary" type="button" id="cancel-payout-link" hidden>Cancel</button>
+            </div>
           </form>
         </section>
       </div>
+      <datalist id="beneficiary-categories"><option>Family</option><option>Personal</option><option>Rent</option><option>Utilities</option><option>Education</option><option>Bills</option><option>Other</option></datalist>
+      <section class="card" id="beneficiary-activity" hidden>
+        <div class="section-head"><h2>Recent transfers</h2><a id="beneficiary-activity-link">View transfer history</a></div>
+        <ul class="rows" id="beneficiary-activity-list"></ul>
+      </section>
     </main>
   </div>
 </body>
