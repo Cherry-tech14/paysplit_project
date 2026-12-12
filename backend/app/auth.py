@@ -41,7 +41,7 @@ def send_challenge(settings, email, value, *, password=False):
             or (url.scheme != "https" and (url.scheme != "http" or url.hostname not in {"localhost", "127.0.0.1"}))):
         raise AppError(503, "Configure the PaySplit public origin before sending account links.")
     subject = "Reset your PaySplit admin password" if password else "Confirm your PaySplit email"
-    path = "/pages/admin-login.html#reset=" if password else "/#verify-email="
+    path = "/pages/admin-login.html#reset=" if password else "/pages/login.html#verify-email="
     resend.send_email(settings, email, subject, f"{subject} using this link\n\n{origin}{path}{value}",
                       "paysplit-account-" + token_hash(value))
 

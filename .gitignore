@@ -9,3 +9,6 @@ __pycache__/
 *.sqlite3-journal
 *.sqlite3-shm
 *.sqlite3-wal
+
+# Local Figma HTML exports can contain temporary credentials.
+/* – Figma*.html

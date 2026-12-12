@@ -1,3 +1,4 @@
+import { icon } from "./ui.js";
 const adminPage = document.body.dataset.page?.startsWith("admin");
 export const sessionKey = adminPage ? "paysplit_admin_token" : "paysplit_token";
 export const byId = (id) => document.getElementById(id);
@@ -21,7 +22,7 @@ export function downloadFile(filename, mediaType, contents) {
 }
 
 export function feedback(message, error = false) {
-  const notice = byId("feedback");
+  const notice = document.querySelector("dialog[open] [data-dialog-feedback]") || byId("feedback");
   notice.textContent = message;
   notice.classList.toggle("error", error);
 }
@@ -32,7 +33,7 @@ export function loginRedirect() {
     return;
   }
   const next = encodeURIComponent(location.pathname + location.search + location.hash);
-  location.replace("/?next=" + next);
+  location.replace("/pages/login.html?next=" + next);
 }
 
 export async function api(path, method = "GET", data) {
@@ -103,19 +104,16 @@ export function showFlash() {
 
 export function workspace(state) {
   const links = [
-    ["dashboard", "Dashboard"], ["wallets", "Wallets"], ["beneficiaries", "Beneficiaries"], ["split-rules", "Split rules"],
-    ["transactions", "Transactions"], ["notifications", "Notifications"],
-    ["settings", "Settings"], ["kyc", "Verification"]
+    ["dashboard", "Home", "home"], ["transactions", "History", "history"], ["wallets", "Wallets", "wallet"],
+    ["beneficiaries", "Beneficiaries", "people"], ["split-rules", "Split Rules", "rules"],
+    ["notifications", "Notifications", "bell"], ["settings", "Profile", "user"], ["kyc", "Verification", "shield"]
   ];
   const sidebar = byId("sidebar");
   const brand = sidebar.querySelector(".brand");
-  const mark = element("span", "↗");
-  mark.className = "brand-mark";
-  mark.setAttribute("aria-hidden", "true");
-  brand.prepend(mark);
+  brand.prepend(icon("brand"));
   const nav = element("nav");
   nav.setAttribute("aria-label", "Workspace");
-  for (const [slug, title] of links) {
+  for (const [slug, title, symbol] of links) {
     const link = element("a", title);
     link.href = "/pages/" + slug + ".html";
     if (slug === "notifications" && state.unreadNotifications) {
@@ -123,12 +121,26 @@ export function workspace(state) {
       link.setAttribute("aria-label", title + ", " + state.unreadNotifications + " unread");
     }
     if (slug === document.body.dataset.page) link.setAttribute("aria-current", "page");
+    link.prepend(icon(symbol));
     nav.append(link);
   }
-  sidebar.append(nav);
-  byId("wallet-mode").textContent = { demo: "Demo funds", paystack: "Paystack Test Mode" }[state.salary.provider] || "";
+  brand.after(nav);
+  const dock = document.querySelector(".home-dock");
+  if (dock) {
+    for (const [slug, title, symbol] of links.filter(([page]) =>
+      ["dashboard", "transactions", "wallets", "split-rules"].includes(page))) {
+      const link = element("a", slug === "wallets" ? "Destination" : title);
+      link.href = "/pages/" + slug + ".html";
+      link.prepend(icon(symbol));
+      if (slug === document.body.dataset.page || (slug === "wallets" && document.body.dataset.page === "beneficiaries")) {
+        link.setAttribute("aria-current", "page");
+      }
+      dock.append(link);
+    }
+  }
+  if (byId("wallet-mode")) byId("wallet-mode").textContent = { demo: "Demo funds", paystack: "Paystack Test Mode" }[state.salary.provider] || "";
   const demoCheck = state.features.kyc === "demo";
-  byId("verification-link").textContent = state.kyc
+  if (byId("verification-link")) byId("verification-link").textContent = state.kyc
     ? (demoCheck ? "Demo check complete" : "Identity verified")
     : (demoCheck ? "Complete demo check" : "Verify identity");
   showFlash();

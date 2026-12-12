@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#193f35">
-  <title>Transactions · PaySplit</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f7f7">
+  <title>History · PaySplit</title>
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/app.css">
   <script type="module" src="/js/dashboard.js"></script>
 </head>
 <body data-page="transactions" data-private>
@@ -14,18 +15,19 @@
   <div class="shell">
     <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
     <main id="main">
-      <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
-      <h1>Transactions</h1>
+      <h1 class="history-title">History</h1>
       <p id="feedback" role="status" aria-live="polite"></p>
-      <section class="card" id="account-ledger">
-        <div class="section-head">
-          <h2>Account ledger</h2>
-          <button id="refresh-payouts" class="secondary" hidden>Refresh payouts</button>
-          <button id="download-statement" class="secondary">Download statement CSV</button>
-          <button id="download-statement-pdf" class="secondary">Download statement PDF</button>
-        </div>
-        <form class="transaction-filters" id="transaction-filters" role="search" hidden>
-          <label>Search transactions<input type="search" name="query" maxlength="120"></label>
+      <section id="account-ledger" aria-label="Transaction history">
+        <form class="history-toolbar" id="transaction-filters" role="search" hidden>
+          <div class="search-line">
+            <label class="search-box" data-icon="search"><span class="sr-only">Search transactions</span><input type="search" name="query" maxlength="120" placeholder="Search"></label>
+            <button class="icon-button" data-icon="filter" aria-label="More filters" type="button" id="more-filters" aria-expanded="false" aria-controls="advanced-filters"></button>
+          </div>
+          <div class="toolbar-line">
+            <div class="segments" id="history-tabs" role="group" aria-label="Transaction group"><button type="button" value="all" aria-pressed="true">All</button><button type="button" value="wallet">Wallets</button><button type="button" value="transfer">Transfer</button></div>
+            <button type="button" class="primary export-button" data-icon="download" id="open-export">Export</button>
+          </div>
+          <div class="filter-grid" id="advanced-filters" hidden>
           <label>Status
             <select name="status">
               <option value="">All statuses</option>
@@ -47,9 +49,10 @@
           <label>From (Nigeria)<input type="date" name="from"></label>
           <label>To (Nigeria)<input type="date" name="to"></label>
           <button type="submit" disabled>Apply filters</button>
+          </div>
         </form>
-        <p class="muted">Statements use the selected start and end dates.</p>
-        <div class="table-wrap"><table class="responsive-transactions"><caption>Salary payments, allocations, Wallet returns and refunds</caption><thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Status</th></tr></thead><tbody id="activities"></tbody></table></div>
+        <button id="refresh-payouts" class="secondary" hidden>Refresh payouts</button>
+        <div id="history-list" aria-live="polite"></div>
         <div class="transaction-pagination" id="transaction-pagination" hidden>
           <button type="button" id="transactions-previous" class="secondary">Previous</button>
           <span id="transactions-page" role="status"></span>
@@ -64,9 +67,20 @@
           <button id="email-receipt" hidden>Email receipt</button>
         </div>
       </section>
-      <dialog id="transaction-detail" aria-labelledby="transaction-title">
-        <h2 id="transaction-title">Transaction details</h2>
-        <dl id="transaction-details"></dl>
+      <dialog class="sheet" id="export-dialog" aria-labelledby="export-title">
+        <header class="sheet-head"><button class="icon-button sheet-close" type="button" data-icon="close" aria-label="Close export"></button>
+          <h2 id="export-title">Export Statement</h2><p id="export-period"></p></header>
+        <div class="sheet-body"><p data-dialog-feedback role="status"></p><div class="actions">
+          <button id="download-statement" class="secondary">Download CSV</button><button id="download-statement-pdf" class="primary">Download PDF</button>
+        </div></div>
+      </dialog>
+      <dialog class="detail-dialog" id="transaction-detail" aria-labelledby="transaction-title">
+        <header class="screen-head"><button type="button" class="icon-button back" data-icon="arrow" aria-label="Back to history"></button><h2>Details</h2></header>
+        <article class="detail-card"><span class="detail-type" id="transaction-kind"></span>
+          <div class="amount-line"><strong id="transaction-amount"></strong><span class="badge" id="transaction-status"></span></div>
+          <h3 id="transaction-title" class="sr-only"></h3><dl class="detail-fields" id="transaction-details"></dl>
+          <details id="transaction-extra"><summary>More transaction details</summary><dl class="detail-fields" id="extra-fields"></dl></details>
+        </article><p data-dialog-feedback role="status"></p>
         <form method="dialog" class="dialog-actions">
           <a id="transaction-split-link" href="/pages/transactions.html" class="button secondary" hidden>View split receipt</a>
           <button class="secondary" type="button" id="download-transaction-pdf">Download PDF receipt</button>
@@ -76,5 +90,6 @@
       </dialog>
     </main>
   </div>
+  <nav class="home-dock" aria-label="Main navigation"></nav>
 </body>
 </html>

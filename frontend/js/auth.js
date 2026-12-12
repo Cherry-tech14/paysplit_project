@@ -11,66 +11,90 @@ function destination() {
 }
 
 const registering = document.body.dataset.page === "register";
+const switchingAccount = new URLSearchParams(location.search).get("switch-account") === "1";
 let verificationToken = new URLSearchParams(location.hash.slice(1)).get("verify-email");
-if (localStorage.getItem(sessionKey) && !verificationToken) {
+if (!registering && !switchingAccount && !verificationToken && localStorage.getItem(sessionKey)) {
   location.replace(destination());
 } else {
-  if (!registering) showFlash();
+  const form = byId("account-form");
+  const entry = byId("auth-entry");
+  const check = byId("email-check");
+  const recovery = byId("recovery-panel");
   const resend = byId("resend-confirmation");
   const verify = byId("verify-email");
-  const emailInput = byId("account-form").elements.email;
-  if (verificationToken) {
-    verify.hidden = false;
-    history.replaceState(null, "", location.pathname + location.search);
-    feedback("Confirm your email to activate your PaySplit account.");
+  const emailInput = form.elements.email;
+  if (!registering) showFlash();
+
+  function showEntry() {
+    check.hidden = true;
+    entry.hidden = Boolean(recovery && location.hash === "#recovery");
+    if (recovery) recovery.hidden = !entry.hidden;
   }
+  function showEmail(message) {
+    entry.hidden = true;
+    if (recovery) recovery.hidden = true;
+    check.hidden = false;
+    byId("email-instructions").textContent = message;
+    verify.hidden = !verificationToken;
+    resend.hidden = Boolean(verificationToken);
+    check.querySelector("h1").focus();
+  }
+  window.addEventListener("hashchange", showEntry);
+  showEntry();
+  if (verificationToken) {
+    history.replaceState(null, "", location.pathname + location.search);
+    showEmail("Confirm your email to activate your PaySplit account.");
+  }
+  byId("back-to-account").onclick = () => {
+    verificationToken = null;
+    feedback("");
+    showEntry();
+    emailInput.focus();
+  };
   verify.onclick = async () => {
     verify.disabled = true;
     try {
       await api("/confirm-email", "POST", { token: verificationToken });
-      afterSave("Email verified. Sign in to continue.", "/");
+      afterSave("Email verified. Sign in to continue.", "/pages/login.html?switch-account=1");
     } catch (error) {
       feedback(error.message, true);
       verify.disabled = false;
     }
   };
-  resend.addEventListener("click", async () => {
-    if (!emailInput.reportValidity()) return;
-    const email = emailInput.value.trim();
+  resend.onclick = async () => {
     resend.disabled = true;
-    feedback("Requesting a confirmation link…");
     try {
-      await api("/resend-confirmation", "POST", { email });
-      feedback("If " + email + " is awaiting confirmation, check its inbox and spam folder for the newest link.");
+      await api("/resend-confirmation", "POST", { email: emailInput.value.trim() });
+      feedback("If this account is awaiting confirmation, check your inbox and spam folder for the newest link.");
     } catch (error) {
       feedback(error.message, true);
     } finally {
       resend.disabled = false;
     }
-  });
-
+  };
   onForm("account-form", async (fields) => {
-    resend.hidden = true;
     let result;
     try {
       result = await api(registering ? "/register" : "/login", "POST", fields);
     } catch (error) {
-      resend.hidden = error.code !== "email_not_confirmed";
+      if (error.code === "email_not_confirmed") showEmail("Confirm the link sent to " + fields.email + ".");
       throw error;
     }
+    const email = fields.email.trim().toLowerCase();
+    if (registering) sessionStorage.setItem("paysplit_welcome_email", email);
     if (result.confirmationRequired) {
-      if (result.demoToken) {
-        verificationToken = result.demoToken;
-        verify.textContent = "Confirm demo email";
-        verify.hidden = false;
-        feedback("Confirm your email for this local demo account.");
-        return;
-      }
-      resend.hidden = false;
-      feedback("Check the inbox and spam folder for " + fields.email + ". Open the confirmation link, then sign in. If you already confirmed, sign in now.");
+      verificationToken = result.demoToken || null;
+      verify.textContent = verificationToken ? "Confirm demo email" : "Verify Email";
+      showEmail(verificationToken ? "Confirm your email for this local demo account."
+        : "Open the confirmation link sent to " + fields.email + ", then sign in.");
       return;
     }
     localStorage.setItem(sessionKey, result.token);
-    location.replace(destination());
+    let next = destination();
+    if (sessionStorage.getItem("paysplit_welcome_email") === email) {
+      sessionStorage.removeItem("paysplit_welcome_email");
+      if (next === "/pages/dashboard.html") next += "#welcome";
+    }
+    location.replace(next);
   });
 }

@@ -34,13 +34,18 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     const verificationLink = document.querySelector(".topbar #verification-link");
-    if (verificationLink) {
+    const slot = document.querySelector("[data-theme-slot]");
+    if (slot) {
+      slot.append(toggle);
+    } else if (verificationLink) {
       const actions = document.createElement("div");
       actions.className = "topbar-actions";
       verificationLink.after(actions);
       actions.append(verificationLink, toggle);
     } else {
-      document.querySelector(".auth-form")?.prepend(toggle);
+      const sidebar = document.querySelector(".sidebar");
+      if (sidebar) sidebar.append(toggle);
+      else document.querySelector(".auth-form")?.prepend(toggle);
     }
   });
 

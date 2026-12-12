@@ -16,7 +16,7 @@ The app stores data in `backend/paysplit.sqlite3` and applies migrations on star
 
 ## Try the assessment example
 
-1. Create a member account and choose **Confirm demo email** on the registration screen. Sign in and complete your Nigerian profile with a demo mobile number such as `08012345678`. In **Verification**, choose BVN or NIN and enter the demo identifier `00000000000`. Check the dashboard for your salary account. Account setup runs automatically for eligible users, and the dashboard offers a manual check.
+1. Choose **Open PaySplit** on the cover, then **Get Started** on the landing page. Create a member account and choose **Confirm demo email**. Sign in and complete your Nigerian profile with a demo mobile number such as `08012345678`. In **Verification**, choose BVN or NIN and enter the demo identifier `00000000000`. Check the dashboard for your salary account. Account setup runs automatically for eligible users, and the dashboard offers a manual check.
 2. Create a Wallet and save three Beneficiaries. Create the rules below from their detail pages. Choose **Review and activate**, check the rule, then confirm activation.
 3. Sign in to the admin workspace using the setup below. Find the verified member, review the salary account and active rules, then confirm a **₦600,000** test pay-in.
 
@@ -114,7 +114,7 @@ Enable email confirmations in Supabase Auth before running the hosted onboarding
 1. Open the PaySplit project in Supabase and search for the exact email address under **Authentication → Users**. Select the user to check the confirmation date. If it already has a date, sign in to PaySplit with that email and password. [Supabase Users](https://supabase.com/dashboard/project/_/auth/users)
 2. Check which email sender the project uses. Supabase’s built-in sender delivers only to members of the project’s organization and currently allows two emails per hour for the whole project. For a first test, use an inbox you control that is listed on the team. A PaySplit account originally created in local mode keeps its own wallet and login identity. Choose a separate address for the Supabase test. [Team members](https://supabase.com/dashboard/org/_/team) · [Supabase email limits](https://supabase.com/docs/guides/auth/auth-smtp)
 3. For delivery to other inboxes, enable **Custom SMTP** in Supabase. Enter the sender address, host, port, username and password supplied by your email service, then save. PaySplit’s `RESEND_API_KEY` is used for split receipts. [Supabase SMTP settings](https://supabase.com/dashboard/project/_/auth/smtp)
-4. For a pending account, sign in to PaySplit and click **Resend confirmation email** once. For a new address, choose **Create an account** once. Check the inbox and spam folder, open the newest confirmation link, then sign in. **Settings → Authentication** should say `supabase`. If delivery fails, open the Auth logs and select the entry at the time of the request. [PaySplit sign-in](http://localhost:3000) · [Supabase Auth logs](https://supabase.com/dashboard/project/_/logs/auth-logs)
+4. For a pending account, sign in to PaySplit and click **Resend confirmation email** once. For a new address, choose **Create an account** once. Check the inbox and spam folder, open the newest confirmation link, then sign in. **Settings → Authentication** should say `supabase`. If delivery fails, open the Auth logs and select the entry at the time of the request. [PaySplit sign-in](http://localhost:3000/pages/login.html) · [Supabase Auth logs](https://supabase.com/dashboard/project/_/logs/auth-logs)
 
 ### Configure Paystack salary collection
 
@@ -159,6 +159,6 @@ Start the app with `python3 backend/app/main.py`, set the host's `PORT`, and set
 | Salary and records | Automatic monthly split and Run Now share confirmed payment records. Transactions show skipped, pending, completed and refunded allocations. CSV and PDF exports are available. |
 | Administration | Role-gated sign-in, profile and password reset, member and transaction views, and test pay-ins to verified demo accounts. |
 | Providers | Hosted email, KYC, virtual account provisioning, deposits, transfers and alerts require end-to-end validation with the configured sandbox accounts. Nigeria is the configured jurisdiction. Additional markets require their own identity workflow and payment rails. |
-| Submission | Figma parity review, a live URL on a free host, and the 3–5 minute demo video are pending. |
+| Submission | The cover and landing page follow the supplied desktop Figma designs. The phone layouts adapt those frames. Other Figma screens, a live URL, and the 3–5 minute demo video are pending. |
 
 The assessment materials are available in the [project scope](https://docs.google.com/document/u/5/d/1q6TDxvXVgaL7TXoS0pa1--2LTcRIdUVRk9yKwuHOMUs/copy), [product requirements](https://docs.google.com/document/d/1UsvaidInrOr8-MqEGXFQdBpvZoyL9EnBXORd4yPBlQM/copy), and [Figma design](https://www.figma.com/design/lvhOGOmnrBQYJDRNdbIP9D/PaySplit?node-id=1-8&t=cN3gkEO1ZQnKDdL3-1).

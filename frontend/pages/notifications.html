@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#193f35">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f7f7">
   <title>Notifications · PaySplit</title>
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/app.css">
   <script type="module" src="/js/dashboard.js"></script>
 </head>
 <body data-page="notifications" data-private>
@@ -14,16 +15,15 @@
   <div class="shell">
     <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
     <main id="main">
-      <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
-      <h1>Notifications</h1>
-      <p id="feedback" role="status" aria-live="polite"></p>
-      <section class="card" aria-labelledby="notifications-heading">
-        <div class="section-head">
-          <h2 id="notifications-heading">Recent notifications</h2>
-          <button type="button" id="read-notifications" class="secondary" hidden>Mark all as read</button>
+      <div class="sub-screen notice-page">
+        <div class="notice-toolbar"><header class="screen-head"><a class="icon-button back" data-icon="arrow" href="/pages/dashboard.html" aria-label="Back to Home"></a><h1>Notifications</h1></header>
+          <div class="toolbar-line"><div inert class="segments" id="notice-tabs" role="group" aria-label="Notification status">
+            <button type="button" value="all" aria-pressed="true">All</button><button type="button" value="unread">Unread</button><button type="button" value="read">Read</button>
+          </div><button type="button" id="read-notifications" class="text-action" hidden>Mark all as read</button></div>
         </div>
-        <ul class="rows" id="notification-list" aria-busy="true"></ul>
-      </section>
+        <p id="feedback" role="status" aria-live="polite"></p>
+        <div id="notification-list" aria-busy="true" aria-live="polite"></div>
+      </div>
     </main>
   </div>
 </body>

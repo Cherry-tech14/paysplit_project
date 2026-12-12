@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#193f35">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f7f7">
   <title>Settings · PaySplit</title>
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/app.css">
   <script type="module" src="/js/dashboard.js"></script>
 </head>
 <body data-page="settings" data-private>
@@ -14,52 +15,89 @@
   <div class="shell">
     <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
     <main id="main">
-      <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
-      <h1>Settings</h1>
       <p id="feedback" role="status" aria-live="polite"></p>
-      <section class="card"><h2>Personal account</h2>
-        <dl><dt>Name</dt><dd id="profile-name">—</dd><dt>Email address</dt><dd id="profile-email">—</dd><dt>Account ID</dt><dd id="profile-id">—</dd><dt>Authentication</dt><dd id="auth-mode">—</dd></dl>
-        <button id="sign-out" class="secondary">Sign out</button>
-        <button type="button" id="export-account" class="secondary" disabled>Download account data</button>
-      </section>
-      <section class="card" id="profile">
-        <h2>Profile and salary schedule</h2>
-        <form id="profile-form" method="post">
-          <div class="form-pair">
-            <label>First name<input name="firstName" autocomplete="given-name" maxlength="40" required></label>
-            <label>Last name<input name="lastName" autocomplete="family-name" maxlength="40" required></label>
+      <div class="sub-screen profile-layout">
+        <header class="screen-head center" id="profile-header"><a class="icon-button back" id="profile-back" data-icon="arrow" href="/pages/dashboard.html" aria-label="Back to Home"></a><h1 id="profile-title" tabindex="-1">Profile</h1></header>
+        <div id="profile-home" data-profile-panel>
+          <div class="profile-summary">
+            <a class="profile-identity" href="#profile"><span class="profile-avatar" data-icon="avatar"></span><span><b id="profile-name">—</b><small id="profile-email">—</small></span><span class="chevron"></span></a>
+            <div class="account-id"><span>Account ID</span><span id="profile-id">—</span><button class="mini-icon" data-icon="copy" type="button" id="copy-profile-id" aria-label="Copy account ID"></button></div>
           </div>
-          <div class="form-pair">
-            <label>Country<select name="country" required><option value="">Choose a country</option></select></label>
-            <label>Mobile number<input type="tel" name="phone" autocomplete="tel" placeholder="+234 801 234 5678" maxlength="32" required></label>
+          <h2>Main</h2><div class="menu-list">
+            <a href="#account" data-icon="bank">Account Details</a>
+            <a href="#preferences" data-icon="bell">Notification Preference</a>
           </div>
-          <label>Expected salary day of the month<input type="number" name="salaryDay" min="1" max="31" step="1" placeholder="Optional" aria-describedby="salary-day-help"></label>
-          <small id="salary-day-help">For shorter months, PaySplit uses the last day.</small>
-          <label id="profile-current-password" hidden>Current password for identity or phone changes
-            <input name="currentPassword" type="password" autocomplete="current-password" maxlength="1024">
-          </label>
-          <button type="submit" disabled>Save profile</button>
-        </form>
-      </section>
-      <section class="card"><h2>Notification preferences</h2>
-        <form id="notification-form" method="post">
-          <label class="checkbox"><input type="checkbox" name="emailNotifications"> Email me optional salary and account updates</label>
-          <p>Verification links and required security or service notices are sent separately.</p>
-          <button type="submit" disabled>Save preferences</button>
-        </form>
-      </section>
-      <section class="card"><h2>Identity verification</h2><p id="kyc-summary"></p><a class="button secondary" href="/pages/kyc.html">View verification</a></section>
-      <section class="card" id="settings-salary" hidden>
-        <h2>Salary account</h2><dl id="settings-salary-details"></dl>
-        <div class="actions">
-          <button type="button" class="secondary" id="settings-copy-salary">Copy salary details</button>
-          <button type="button" class="secondary" id="settings-share-salary" hidden>Share salary details</button>
+          <h2>Security</h2><div class="menu-list">
+            <a href="#password" data-icon="lock">Change Password</a>
+            <a href="#authentication" data-icon="shield">2 Factor Authentication</a>
+            <a href="#devices" data-icon="phone">Device Management</a>
+            <a href="#biometrics" data-icon="fingerprint">Biometrics</a>
+          </div>
+          <h2>Actions</h2><div class="menu-list danger-menu">
+            <button id="sign-out" type="button" data-icon="logout">Logout</button>
+            <button id="delete-account" type="button" data-icon="trash" disabled>Delete Account</button>
+          </div>
+          <div class="profile-extras"><a href="/pages/kyc.html">Identity verification</a><button type="button" id="export-account" class="secondary" disabled>Download account data</button><span data-theme-slot></span></div>
         </div>
-      </section>
-      <section class="card" aria-labelledby="account-deletion-heading">
-        <h2 id="account-deletion-heading">Account closure</h2>
-        <button type="button" class="danger" id="delete-account" disabled>Close account</button>
-      </section>
+        <section id="profile" data-profile-panel hidden>
+          <div class="profile-avatar large" data-icon="avatar"></div>
+          <form id="profile-form" method="post">
+            <div class="form-pair">
+              <label>First name<input name="firstName" autocomplete="given-name" maxlength="40" required></label>
+              <label>Last name<input name="lastName" autocomplete="family-name" maxlength="40" required></label>
+            </div>
+            <label>Email Address<input id="profile-email-field" type="email" readonly></label>
+            <div class="form-pair">
+              <label>Country<select name="country" required><option value="">Choose a country</option></select></label>
+              <label>Mobile number<input type="tel" name="phone" autocomplete="tel" placeholder="+234 801 234 5678" maxlength="32" required></label>
+            </div>
+            <label>Employer<input disabled placeholder="Unavailable for this account"></label>
+            <label>Last confirmed salary<input id="profile-salary" readonly></label>
+            <label>Expected Payday<input type="number" name="salaryDay" min="1" max="31" step="1" placeholder="Optional" aria-describedby="salary-day-help"></label>
+            <small id="salary-day-help">For shorter months, PaySplit uses the last day.</small>
+            <label id="profile-current-password" hidden>Current password for identity or phone changes
+              <input name="currentPassword" type="password" autocomplete="current-password" maxlength="1024">
+            </label>
+            <button type="submit" disabled>Save profile</button>
+          </form>
+        </section>
+        <section id="preferences" data-profile-panel hidden>
+          <form id="notification-form" method="post" class="preferences">
+            <label class="switch-row">Push Notification <span>Unavailable</span><input type="checkbox" role="switch" disabled></label>
+            <label class="switch-row">SMS Notification <span>Unavailable</span><input type="checkbox" role="switch" disabled></label>
+            <label class="switch-row">Email Notification<input type="checkbox" role="switch" name="emailNotifications"></label>
+            <small>Verification links and required security notices are sent separately.</small>
+            <button type="submit" class="primary wide" disabled>Save preferences</button>
+          </form>
+        </section>
+        <section id="account" data-profile-panel hidden>
+          <div class="salary-details-card" id="settings-salary" hidden>
+            <div class="salary-number"><span>Account Number</span><button type="button" class="mini-icon" id="settings-copy-salary" data-icon="copy" aria-label="Copy salary details"></button>
+              <strong id="settings-account-number"></strong></div>
+            <dl id="settings-salary-details"></dl>
+            <button type="button" class="secondary" id="settings-share-salary" hidden>Share salary details</button>
+          </div>
+          <div class="detail-card" id="settings-salary-empty" hidden><p id="account-setup-note"></p><a href="/pages/dashboard.html#salary-account">Open salary account setup</a></div>
+          <a href="#profile">Edit expected payday</a>
+        </section>
+        <section id="password" data-profile-panel hidden>
+          <fieldset class="unavailable-form" disabled aria-describedby="password-help">
+            <legend class="sr-only">Change Password</legend>
+            <label>Current Password<input type="password" autocomplete="off"></label>
+            <label>New Password<input type="password" autocomplete="off"></label>
+            <button type="button" class="primary wide">Change Password</button>
+          </fieldset>
+          <p class="field-help" id="password-help">Password changes are unavailable for customer accounts.</p>
+        </section>
+        <section id="authentication" data-profile-panel hidden>
+          <div class="detail-card"><dl><dt>Authentication</dt><dd id="auth-mode"></dd><dt>Two-factor authentication</dt><dd>Unavailable for this sign-in method.</dd></dl></div>
+        </section>
+        <section id="devices" data-profile-panel hidden><div class="detail-card device-card">
+          <span class="badge good">Active session</span><h2>This browser</h2><p>You are signed in to PaySplit on this device.</p>
+          <button type="button" class="secondary" id="sign-out-device" data-icon="logout">Log out of this device</button></div></section>
+        <section id="biometrics" data-profile-panel hidden><div class="detail-card">
+          <p>Biometric login is unavailable for this account.</p><p id="kyc-summary"></p><a href="/pages/kyc.html">View identity verification</a></div></section>
+      </div>
       <dialog id="delete-account-dialog" aria-labelledby="delete-account-title" aria-describedby="delete-account-description">
         <h2 id="delete-account-title">Close your PaySplit account?</h2>
         <p id="delete-account-description">This signs you out on all devices and ends access to your profile. PaySplit retains financial records for auditing.</p>

@@ -32,7 +32,6 @@ RATE_LIMITED = PUBLIC | {("POST", "/api/kyc/start"), ("POST", "/api/payments/che
                          ("POST", "/api/salary/account"), ("POST", "/api/beneficiaries/resolve")}
 ASSETS = {
     "/": "index.html",
-    "/pages/login.html": "index.html",
     "/css/style.css": "styles.css",
     "/css/auth.css": "styles.css",
     "/css/dashboard.css": "styles.css",

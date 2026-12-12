@@ -1,5 +1,7 @@
 import { api, byId, element, feedback, onForm } from "/js/api.js";
 
+import { setupSteps } from "./ui.js";
+
 function render(check, profileReady, region) {
   const demo = check.mode === "demo";
   const provider = check.mode === "didit" ? "Didit" : "Dojah";
@@ -24,12 +26,25 @@ function render(check, profileReady, region) {
   byId("kyc-description").textContent = description;
   if (!profileReady) byId("kyc-description").textContent = "Save your country and mobile number to start identity verification.";
   byId("complete-profile").hidden = profileReady;
-  byId("activate-salary").hidden = !check.kyc || !profileReady;
+  const approved = Boolean(check.kyc && profileReady);
+  byId("verification-entry").hidden = approved;
+  byId("verification-success").hidden = !approved;
+  if (approved) {
+    byId("approved-title").textContent = demo ? "Demo Check Complete" : "Identity Approved";
+    byId("approved-description").textContent = demo ? "Your sample identity check is complete for demo funds."
+      : region?.livenessRequired ? "Your identity and liveness checks have been authenticated by the provider." : "Your identity has been authenticated by the provider.";
+    setupSteps(byId("approved-steps"), [
+      { title: "Profile & Identity Verification", description: region?.livenessRequired ? "Biometric liveness" : "Identity check", current: true },
+      { title: "Setup Checklist", description: "Income, Wallets & rules", current: true }
+    ]);
+  }
+  const controls = byId(approved ? "approved-controls" : "verification-controls");
+  controls.append(byId("kyc-checks"), byId("refresh-kyc"));
+  byId("approved-evidence").hidden = demo;
   byId("kyc-checks").hidden = demo;
   const missing = ["declined", "incomplete"].includes(check.status) ? "No pass recorded" : "Awaiting verification";
   byId("id-result").textContent = check.identityPassed ? "Passed" : missing;
   byId("liveness-result").textContent = !region?.livenessRequired ? "Not required" : check.livenessPassed ? "Passed" : missing;
-  byId("verification-link").textContent = check.kyc ? (demo ? "Demo check complete" : "Identity verified") : "Verify identity";
   byId("kyc-form").hidden = !profileReady || check.kyc || check.status === "setup_required" ||
     check.stage === "pending_review" || Boolean(check.url);
   byId("verify").textContent = demo ? "Complete demo verification" : check.status === "pending" ? "Resume verification" : "Start verification";
@@ -95,6 +110,7 @@ export function showVerification(initial, region, phoneReady) {
     const path = current.mode === "demo" ? "/kyc/demo-verify" : "/kyc/start";
     current = await api(path, "POST", { method: method || current.identityMethod, sampleIdentifier });
     render(current, profileReady, region);
+    if (current.kyc) byId("approved-title").focus();
     if (current.url) {
       byId("hosted-check").focus();
     } else if (current.mode === "dojah" && current.reference_id) {

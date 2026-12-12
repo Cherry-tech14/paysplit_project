@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#193f35">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f7f7">
   <title>Split rules · PaySplit</title>
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/app.css">
   <script type="module" src="/js/dashboard.js"></script>
 </head>
 <body data-page="split-rules" data-private>
@@ -14,54 +15,91 @@
   <div class="shell">
     <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
     <main id="main">
-      <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
-      <h1>Split rules</h1>
       <p id="feedback" role="status" aria-live="polite"></p>
-      <section class="card">
-        <div class="section-head"><h2>Your rules</h2><label>Rule status<select id="rule-filter">
-          <option value="">All</option><option value="active">Active</option><option value="paused">Paused</option><option value="draft">Draft</option>
-        </select></label></div>
-        <ul id="rule-list" class="rows"></ul>
+      <div id="rule-overview">
+        <header class="screen-head center rules-header"><h1>Split Rules</h1></header>
+        <div class="rule-layout">
+          <section class="allocation-card" aria-labelledby="allocation-heading">
+            <div class="section-head"><h2 id="allocation-heading">Allocation Progress</h2><b id="allocation-percent">—</b></div>
+            <div id="allocation-bar" class="allocation-bar" aria-hidden="true"></div><ul class="allocation-key" id="allocation-key"></ul>
+            <p id="allocation-note"></p>
+            <dl class="allocation-grid">
+              <div><dt>Confirmed Salary</dt><dd id="allocation-salary">—</dd></div>
+              <div><dt>Salary Account Remainder</dt><dd id="allocation-remainder">—</dd></div>
+              <div><dt>Total Allocated</dt><dd id="allocation-total">—</dd></div>
+              <div><dt>Total Unallocated</dt><dd id="allocation-unallocated">—</dd></div>
+            </dl>
+          </section>
+          <section class="salary-rules" aria-labelledby="rules-heading"><h2 id="rules-heading">Salary Rules</h2>
+            <div class="toolbar-line">
+              <div inert class="segments" id="rule-filter" role="group" aria-label="Rule status">
+                <button type="button" value="" aria-pressed="true">All</button><button type="button" value="active">Active</button><button type="button" value="paused">Paused</button><button type="button" value="draft">Draft</button>
+              </div>
+              <button type="button" id="add-rule" class="primary" disabled>+ Add New Rule</button>
+            </div>
+            <ul id="rule-list" class="rule-cards"></ul>
+          </section>
+        </div>
+        <div class="columns rule-records">
+          <section class="card" id="run-split"><h2>Monthly Split</h2>
+            <p id="expected-salary"></p><p id="expected-split"></p><p id="split-queued"></p>
+            <form method="post" id="run-salary-form" hidden><button type="submit" disabled>Run Now</button></form>
+          </section>
+          <section class="card" id="split-history"><h2>Split History</h2><ul class="rows" id="split-history-list"></ul>
+            <div class="actions" id="split-pagination" hidden><button type="button" class="secondary" id="split-previous">Previous</button>
+              <span id="split-page"></span><button type="button" class="secondary" id="split-next">Next</button></div>
+          </section>
+        </div>
+      </div>
+      <section id="rule-detail" class="sub-screen" hidden>
+        <header class="screen-head"><a class="icon-button back" data-icon="arrow" href="/pages/split-rules.html" aria-label="Back to Split Rules"></a><h1>Details</h1>
+          <details class="rule-menu"><summary aria-label="Rule actions">⋮</summary><div>
+            <a id="detail-edit">Edit</a><button type="button" id="detail-pause">Pause</button><button type="button" id="detail-delete">Delete</button>
+          </div></details>
+        </header>
+        <article class="detail-card"><span class="detail-type" id="detail-method"></span>
+          <div class="amount-line"><strong id="detail-value"></strong><span id="detail-status" class="badge"></span></div>
+          <dl id="rule-detail-fields" class="detail-fields"></dl></article>
+        <section id="rule-activity" hidden><div class="section-head"><h2>Recent executions</h2><a id="rule-activity-link">View transactions</a></div><ul class="rows" id="rule-activity-list"></ul></section>
       </section>
-      <div class="columns">
-        <section class="card" id="edit-rule"><h2 id="rule-form-title">Create a rule</h2>
+      <dialog id="edit-rule" class="sheet" aria-labelledby="rule-form-title">
+        <header class="sheet-head"><button class="icon-button sheet-close" type="button" data-icon="close" aria-label="Close rule editor"></button>
+          <h2 id="rule-form-title">Create Split Rule</h2><p>Configure how your salary is distributed.</p></header>
+        <div class="sheet-body"><p data-dialog-feedback role="status"></p>
           <p id="rule-empty" hidden>Each Wallet or Beneficiary can have one rule. <a href="/pages/wallets.html">Add a Wallet</a> or <a href="/pages/beneficiaries.html">add a Beneficiary</a> to create another.</p>
           <form method="post" id="rule-form" autocomplete="off">
-            <label>Destination type<select name="destinationType" required>
-              <option value="">Choose a type</option><option value="wallet">Wallet</option><option value="beneficiary">Beneficiary</option>
-            </select></label>
-            <label>Destination<select name="destination" required><option value="">Choose a Wallet or Beneficiary</option></select></label>
-            <label>Type<select name="type"><option value="fixed">Fixed amount</option><option value="percent">Percentage of salary</option></select></label>
-            <label><span id="value-label">Amount (NGN)</span><input name="value" type="number" min="0.01" step="0.01" required></label>
-            <label>Rule name<input name="name" maxlength="80" required></label>
-            <label>Priority<input name="priority" type="number" value="1" min="1" max="10" step="1" required aria-describedby="rule-priority-help"></label>
+            <label>Rule Name *<input name="name" placeholder="e.g. Emergency Buffer" maxlength="80" required></label>
+            <label>Priority<select name="priority" required aria-describedby="rule-priority-help"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
             <small id="rule-priority-help">Priority 1 runs first. For ties, the earlier rule runs first.</small>
-            <p id="rule-activation-message" hidden></p>
-            <div class="actions">
-              <button type="submit" name="action" value="draft" id="save-rule-draft" disabled>Save draft</button>
-              <button type="submit" name="action" value="activate" class="secondary" id="activate-rule" disabled>Review and activate</button>
-              <a id="cancel-rule" href="/pages/split-rules.html" hidden>Cancel</a>
+            <fieldset class="destination-types"><legend>Destination Type *</legend>
+              <label><span data-icon="wallet"></span><span>Move to Wallet<small>Internal budget, savings account.</small></span><input name="destinationType" type="radio" value="wallet" required></label>
+              <label><span data-icon="people"></span><span>Send to Beneficiary<small>External bank payout.</small></span><input name="destinationType" type="radio" value="beneficiary" required></label>
+            </fieldset>
+            <div class="field"><span id="destination-label">Select Destination *</span>
+              <button type="button" id="pick-destination" aria-haspopup="dialog" aria-labelledby="destination-label pick-destination">Select</button>
+              <input type="hidden" name="destination">
             </div>
+            <div class="field"><span>Allocation Method &amp; Value</span><div class="method-value">
+              <select name="type" aria-label="Allocation method"><option value="fixed">Fixed</option><option value="percent">Percent</option></select>
+              <label><span id="value-label" class="sr-only">Amount (NGN)</span><input name="value" type="number" min="0.01" step="0.01" placeholder="Amount in naira" required></label></div>
+            </div>
+            <p id="rule-activation-message" hidden></p>
+            <button type="submit" name="action" value="activate" class="primary wide" id="activate-rule" disabled>Review and Activate Split Rule</button>
+            <button type="submit" name="action" value="draft" class="secondary wide" id="save-rule-draft" disabled>Save draft</button>
           </form>
-          <section id="rule-activity" hidden>
-            <div class="section-head"><h2>Recent executions</h2><a id="rule-activity-link">View transactions</a></div>
-            <ul class="rows" id="rule-activity-list"></ul>
-          </section>
-        </section>
-        <section class="card" id="run-split"><h2>Monthly split</h2>
-          <p id="expected-salary"></p><p id="expected-split"></p>
-          <p id="split-queued"></p>
-          <form method="post" id="run-salary-form" hidden><button type="submit" disabled>Run Now</button></form>
-        </section>
-      </div>
-      <section class="card" id="split-history">
-        <h2>Split history</h2><ul class="rows" id="split-history-list"></ul>
-        <div class="actions" id="split-pagination" hidden>
-          <button type="button" class="secondary" id="split-previous">Previous</button><span id="split-page"></span>
-          <button type="button" class="secondary" id="split-next">Next</button>
         </div>
-      </section>
+      </dialog>
+      <dialog id="destination-picker" class="sheet" aria-labelledby="picker-title">
+        <header class="sheet-head"><button type="button" class="icon-button sheet-close" data-icon="close" aria-label="Close destinations"></button>
+          <h2 id="picker-title">Choose Destination</h2><p>Select the destination for this split rule.</p></header>
+        <div class="sheet-body picker-list" id="picker-list"></div>
+      </dialog>
+      <dialog id="rule-success" class="sheet" aria-labelledby="rule-success-title">
+        <header class="rays setup-hero"><div class="check-medal" data-icon="check"></div><h2 id="rule-success-title">Split Rule Created</h2><p id="rule-success-note"></p></header>
+        <div class="sheet-body setup-actions"><a class="button secondary" id="rule-success-back" href="/pages/split-rules.html">Close</a><a class="button primary" href="/pages/dashboard.html">Go Home</a></div>
+      </dialog>
     </main>
   </div>
+  <nav class="home-dock" aria-label="Main navigation"></nav>
 </body>
 </html>

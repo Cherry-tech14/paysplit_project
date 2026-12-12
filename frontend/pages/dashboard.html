@@ -2,116 +2,204 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#193f35">
-  <title>Dashboard · PaySplit</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101214">
+  <title>Home · PaySplit</title>
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/app.css">
   <script type="module" src="/js/dashboard.js"></script>
 </head>
-<body data-page="dashboard" data-private>
+<body class="home-dashboard" data-page="dashboard" data-private>
   <a class="skip" href="#main">Skip to content</a>
   <div class="shell">
     <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
     <main id="main">
-      <div class="topbar">
-        <span id="wallet-mode"></span>
-        <a id="verification-link" href="/pages/kyc.html">Identity verification</a>
-      </div>
-      <h1>Dashboard</h1>
       <p id="feedback" role="status" aria-live="polite"></p>
-      <p class="intro" id="greeting"></p>
-      <label class="period-select">Summary period<select id="dashboard-period">
-        <option value="all">All time</option><option value="month">This month</option><option value="half">Last six months</option>
-      </select></label>
-
-      <section class="stats" aria-label="Salary summary">
-        <article class="card balance-card">
-          <h2>Salary account balance</h2>
-          <strong class="amount" id="balance">—</strong>
-          <small>Salary remaining after allocations</small>
-        </article>
-        <article class="card">
-          <h2>Income received</h2>
-          <strong class="amount" id="income">—</strong>
-          <small>Confirmed salary payments</small>
-        </article>
-        <article class="card">
-          <h2>Successfully allocated</h2>
-          <strong class="amount" id="distributed">—</strong>
-          <small>Wallets and beneficiary transfers</small>
-        </article>
-      </section>
-      <p class="muted" id="dashboard-allocation-note"></p>
-
-      <div class="columns">
-        <section class="card" id="salary-account">
-          <h2>Salary account</h2>
-          <p id="salary-account-status"></p>
-          <a class="button secondary" id="salary-onboarding-link" hidden></a>
-          <form method="post" id="provision-salary-form" hidden><button type="submit" disabled>Request salary account</button></form>
-          <dl id="salary-details" hidden>
-            <dt>Account number</dt><dd class="account-number" id="salary-account-number"></dd>
-            <dt>Bank</dt><dd id="salary-bank"></dd>
-            <dt>Account name</dt><dd id="salary-account-name"></dd>
-          </dl>
-          <div class="actions" id="salary-detail-actions" hidden>
-            <button class="secondary" type="button" id="copy-salary">Copy salary details</button>
-            <button class="secondary" type="button" id="share-salary" hidden>Share salary details</button>
-          </div>
-        </section>
-        <section class="card" id="salary-split">
-          <h2>Monthly salary split</h2>
-          <p id="expected-salary"></p>
-          <p id="expected-split"></p>
-          <a href="/pages/settings.html#profile">Edit expected salary day</a>
-          <p id="split-queued"></p>
-          <form method="post" id="run-salary-form" hidden><button type="submit" disabled>Run Now</button></form>
-          <ul class="rows" id="recent-salaries"></ul>
-        </section>
-      </div>
-
-      <div class="columns">
-        <section class="card">
-          <div class="section-head"><h2>Wallet balances</h2><strong id="wallet-total"></strong><a href="/pages/wallets.html">View Wallets</a></div>
-          <ul class="rows" id="wallet-summary"></ul>
-        </section>
-        <section class="card">
-          <div class="section-head">
-            <h2>Split rules</h2>
-            <a id="manage-rules" href="/pages/split-rules.html">Manage</a>
-          </div>
-          <ul id="rule-list" class="rows"></ul>
-        </section>
-      </div>
-
-      <section class="card" aria-labelledby="chart-heading">
-        <div class="section-head">
+      <div class="home-banner">
+        <header class="home-greeting">
+          <a class="home-avatar illustrated-avatar" data-icon="avatar" href="/pages/settings.html" aria-label="Account settings">
+            <span class="sr-only" id="home-initials" aria-hidden="true">P</span>
+          </a>
           <div>
-            <h2 id="chart-heading">Income and allocations</h2>
-            <small>Last six months · NGN</small>
+            <h1 id="greeting">Home</h1>
+            <time id="home-date"></time>
           </div>
-          <ul class="chart-legend" id="chart-legend" hidden>
-            <li>Income</li>
-            <li>Allocated</li>
-          </ul>
+          <a class="home-bell" id="home-notifications" href="/pages/notifications.html" aria-label="Notifications">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true" focusable="false">
+              <path d="M12 2a6.5 6.5 0 0 0-6.5 6.5v3.1c0 1.1-.43 2.15-1.2 2.93l-.45.45a1.65 1.65 0 0 0 1.17 2.82h13.96a1.65 1.65 0 0 0 1.17-2.82l-.45-.45a4.14 4.14 0 0 1-1.2-2.93V8.5A6.5 6.5 0 0 0 12 2ZM8.75 19a3.28 3.28 0 0 0 6.5 0h-6.5Z" fill="currentColor"/>
+            </svg>
+            <span class="home-unread" id="home-unread" hidden></span>
+          </a>
+        </header>
+        <section class="home-notice" aria-labelledby="home-notice-heading">
+          <div class="home-card-heading">
+            <h2 id="home-notice-heading">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M5.5 10.5a6.5 6.5 0 0 1 13 0c0 4 1 4.7 2 6H3.5c1-1.3 2-2 2-6Zm4 9a2.6 2.6 0 0 0 5 0"/>
+              </svg>
+              Notification
+            </h2>
+            <a class="home-link" href="/pages/notifications.html">View</a>
+          </div>
+          <p id="home-notice-message" aria-live="polite">Loading notifications…</p>
+          <div class="home-notice-pages" id="home-notice-pages" role="group" aria-label="Recent notifications" hidden></div>
+        </section>
+      </div>
+
+      <div class="home-overview">
+        <section class="stats home-summary" id="home-summary" aria-label="Salary summary">
+          <article class="card">
+            <div class="home-card-heading">
+              <h2 id="balance-title">Unallocated Balance</h2>
+              <a class="home-link" href="#salary-account">Configure</a>
+            </div>
+            <div class="balance-line"><strong class="amount" id="balance">—</strong>
+              <button class="balance-eye" id="balance-eye" type="button" data-icon="eye" aria-label="Hide balance" aria-pressed="false"></button></div>
+            <div class="balance-meta"><small id="home-bank">Salary account</small><a id="home-account-details" href="/pages/settings.html#account" hidden>View Account Details</a></div>
+          </article>
+          <article class="card">
+            <div class="home-card-heading"><h2>Income received</h2></div>
+            <strong class="amount" id="income">—</strong>
+            <small>Confirmed salary payments</small>
+          </article>
+          <article class="card">
+            <div class="home-card-heading"><h2>Successfully allocated</h2></div>
+            <strong class="amount" id="distributed">—</strong>
+            <small>Wallets and Beneficiary transfers</small>
+          </article>
+          <article class="card">
+            <div class="home-card-heading"><h2>Total Wallet balance</h2></div>
+            <strong class="amount" id="wallet-total">—</strong>
+            <small>Available across your Wallets</small>
+          </article>
+        </section>
+        <div class="home-summary-pages" id="home-summary-pages" role="group" aria-label="Salary summary pages">
+          <button type="button" aria-label="Show unallocated balance" aria-controls="home-summary" aria-current="true"></button>
+          <button type="button" aria-label="Show income received" aria-controls="home-summary"></button>
+          <button type="button" aria-label="Show successfully allocated" aria-controls="home-summary"></button>
+          <button type="button" aria-label="Show total Wallet balance" aria-controls="home-summary"></button>
         </div>
-        <div id="chart" class="chart" hidden></div>
-        <p id="chart-empty" class="empty-chart" hidden>No pay-ins or splits in this period.</p>
-      </section>
-      <section class="card" aria-labelledby="recent-heading">
-        <div class="section-head">
-          <h2 id="recent-heading">Recent activity</h2>
-          <a href="/pages/transactions.html">View all</a>
+      </div>
+
+      <div class="home-details">
+        <button type="button" id="setup-prompt" class="setup-prompt" data-icon="shield" hidden>
+          <span><b>Complete Onboarding</b><small id="setup-prompt-note"></small></span><span aria-hidden="true">›</span>
+        </button>
+        <div class="home-account-layout">
+          <section class="card home-partition" aria-labelledby="home-partition-heading">
+            <div class="home-card-heading">
+              <h2 id="home-partition-heading">Salary Partition</h2>
+              <a class="home-link" href="/pages/split-rules.html">See Rules</a>
+            </div>
+            <div class="home-partition-plot">
+              <div class="home-ring">
+                <svg viewBox="0 0 208 208" aria-hidden="true" focusable="false">
+                  <circle class="home-ring-guide" cx="104" cy="104" r="77"/>
+                  <path class="home-ring-track" id="home-ring-track" d="M44.2 175.2A93 93 0 1 1 163.8 175.2"/>
+                  <path class="home-ring-wallet" id="home-ring-wallet" d="M44.2 175.2A93 93 0 1 1 163.8 175.2" pathLength="100" hidden/>
+                  <path class="home-ring-beneficiary" id="home-ring-beneficiary" d="M44.2 175.2A93 93 0 1 1 163.8 175.2" pathLength="100" hidden/>
+                </svg>
+                <div class="home-ring-copy">
+                  <span>Salary Account<br>Remainder</span>
+                  <strong id="home-partition-amount">—</strong>
+                  <small id="home-partition-note">No salary split yet</small>
+                </div>
+              </div>
+              <div class="partition-totals"><a href="/pages/wallets.html"><strong id="partition-wallets">—</strong><small>Wallets</small></a>
+                <a href="/pages/beneficiaries.html"><strong id="partition-beneficiaries">—</strong><small>Beneficiaries</small></a></div>
+              <a id="home-partition-receipt" href="/pages/transactions.html" hidden>View last split</a>
+            </div>
+          </section>
+          <section class="card cashflow" aria-labelledby="chart-heading">
+            <h2 id="chart-heading">Salary Allocation &amp; Split Cash Flow</h2>
+            <div class="cashflow-amount"><strong class="amount" id="cashflow-total">—</strong><small id="cashflow-basis"></small></div>
+            <ul class="chart-legend" id="chart-legend" hidden><li>Wallets</li><li>Beneficiaries</li></ul>
+            <label class="chart-choice"><span class="sr-only">Chart date range</span><select id="chart-period"><option value="6">Last six months</option><option value="3">Last three months</option><option value="1">This month</option></select></label>
+            <label class="chart-choice"><span class="sr-only">Chart series</span><select id="chart-mode"><option value="destinations">Wallets &amp; Beneficiaries</option><option value="salary">Income &amp; allocations</option></select></label>
+            <div id="chart-plot" class="cashflow-graph" hidden><div id="chart-axis" aria-hidden="true"></div><div id="chart" class="chart"></div></div>
+            <p id="chart-readout" aria-live="polite"></p>
+            <div id="chart-empty" hidden></div>
+          </section>
         </div>
-        <div class="table-wrap">
-          <table class="responsive-transactions" aria-labelledby="recent-heading">
-            <thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Status</th></tr></thead>
-            <tbody id="activities"></tbody>
-          </table>
+        <div class="home-account-panels">
+            <div class="topbar">
+              <div class="home-account-links">
+                <span id="wallet-mode"></span>
+                <a class="home-extra-link" href="/pages/beneficiaries.html">Beneficiaries</a>
+              </div>
+              <a id="verification-link" href="/pages/kyc.html">Identity verification</a>
+            </div>
+            <section class="card" id="salary-account">
+              <h2>Salary account</h2>
+              <p id="salary-account-status"></p>
+              <a class="button secondary" id="salary-onboarding-link" hidden></a>
+              <form method="post" id="provision-salary-form" hidden><button type="submit" disabled>Request salary account</button></form>
+              <dl id="salary-details" hidden>
+                <dt>Account number</dt><dd class="account-number" id="salary-account-number"></dd>
+                <dt>Bank</dt><dd id="salary-bank"></dd>
+                <dt>Account name</dt><dd id="salary-account-name"></dd>
+              </dl>
+              <div class="actions" id="salary-detail-actions" hidden>
+                <button class="secondary" type="button" id="copy-salary">Copy salary details</button>
+                <button class="secondary" type="button" id="share-salary" hidden>Share salary details</button>
+              </div>
+            </section>
+            <section class="card" id="salary-split">
+              <h2>Monthly salary split</h2>
+              <p id="expected-salary"></p>
+              <p id="expected-split"></p>
+              <a href="/pages/settings.html#profile">Edit expected salary day</a>
+              <p id="split-queued"></p>
+              <form method="post" id="run-salary-form" hidden><button type="submit" disabled>Run Now</button></form>
+              <ul class="rows" id="recent-salaries"></ul>
+            </section>
         </div>
-      </section>
+
+        <label class="period-select">Summary period<select id="dashboard-period">
+          <option value="all">All time</option><option value="month">This month</option><option value="half">Last six months</option>
+        </select></label>
+        <p class="muted" id="dashboard-allocation-note"></p>
+
+        <div class="columns">
+          <section class="card">
+            <div class="section-head"><h2>Wallet balances</h2><a href="/pages/wallets.html">View Wallets</a></div>
+            <ul class="rows" id="wallet-summary"></ul>
+          </section>
+          <section class="card">
+            <div class="section-head">
+              <h2>Split rules</h2>
+              <a id="manage-rules" href="/pages/split-rules.html">Manage</a>
+            </div>
+            <ul id="rule-list" class="rows"></ul>
+          </section>
+        </div>
+
+        <section class="card" aria-labelledby="recent-heading">
+          <div class="section-head">
+            <h2 id="recent-heading">Recent activity</h2>
+            <a href="/pages/transactions.html">View all</a>
+          </div>
+          <div class="table-wrap">
+            <table class="responsive-transactions" aria-labelledby="recent-heading">
+              <thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Status</th></tr></thead>
+              <tbody id="activities"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      <dialog id="setup-dialog" class="sheet setup-sheet" aria-labelledby="setup-title">
+        <button type="button" class="icon-button sheet-close" data-icon="close" aria-label="Close setup"></button>
+        <header class="rays setup-hero">
+          <div id="setup-progress" class="setup-progress"></div><span id="welcome-mark" class="check-medal" data-icon="check" hidden></span>
+          <h2 id="setup-title">Complete Account Setup</h2><p id="setup-description"></p>
+        </header>
+        <div class="sheet-body"><div class="step-stack" id="setup-steps"></div>
+          <div class="setup-actions"><button id="welcome-skip" type="button" class="secondary" hidden>Go to Dashboard</button><a class="button primary" id="setup-next"></a></div>
+        </div>
+      </dialog>
     </main>
   </div>
+  <nav class="home-dock" aria-label="Main navigation"></nav>
 </body>
 </html>

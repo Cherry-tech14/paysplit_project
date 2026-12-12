@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f7f7">
+  <title>Sign in · PaySplit</title>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/js/auth.js"></script>
+</head>
+<body class="app-auth" data-page="login">
+  <main class="auth-stage-layout">
+    <div class="auth-column">
+      <section id="auth-entry" class="auth-stage" aria-labelledby="form-heading">
+        <div class="auth-links"><span>Don’t have an account? <a href="/pages/register.html">Sign Up</a></span></div>
+        <header><h1 id="form-heading">Welcome back!</h1><p>Enter your details to log in to your account</p></header>
+        <form method="post" id="account-form">
+
+          <label>Email<input type="email" name="email" autocomplete="email" maxlength="254" placeholder="Enter your email" required></label>
+          <label>Password<span class="password-field"><input type="password" name="password" autocomplete="current-password" minlength="10" maxlength="1024" required><button type="button" data-reveal aria-label="Show password" data-icon="eye"></button></span></label>
+          <a class="forgot-link" href="#recovery">Forgot password</a>
+          <button disabled type="submit">Login</button>
+        </form>
+        <details class="biometric-help"><summary data-icon="fingerprint" aria-label="About biometric sign-in"></summary>
+          <p>Biometric sign-in is unavailable. Use your email and password.</p></details>
+      </section>
+      <section id="email-check" class="auth-stage" hidden>
+        <button class="icon-button back" id="back-to-account" type="button" data-icon="arrow" aria-label="Back to account form"></button>
+        <header><h1 tabindex="-1">Check Your Email</h1><p id="email-instructions"></p></header>
+        <div class="email-symbol" data-icon="mail" aria-hidden="true"></div>
+        <button type="button" id="verify-email" class="primary wide" hidden>Verify Email</button>
+        <button type="button" id="resend-confirmation" class="text-action" hidden>Resend confirmation email</button>
+        <a href="/pages/login.html?switch-account=1">Back to Login</a>
+      </section>
+      <section id="recovery-panel" class="auth-stage" hidden>
+        <a class="icon-button back" data-icon="arrow" href="#signin" aria-label="Back to login"></a>
+        <header><h1>Forgot Password</h1><p>Recover access to your PaySplit account.</p></header>
+        <label>Email<input type="email" disabled placeholder="Enter your registered email" aria-describedby="recovery-help"></label>
+        <p class="field-help" id="recovery-help">Email recovery is unavailable for customer accounts. Contact your PaySplit account administrator for help.</p>
+        <a class="button primary wide" href="#signin">Back to Login</a>
+      </section>
+      <p id="feedback" role="status" aria-live="polite"></p>
+      <footer><a href="/pages/landing.html">PaySplit</a><a href="/pages/admin-login.html">Admin sign-in</a><span data-theme-slot></span></footer>
+    </div>
+  </main>
+</body>
+</html>

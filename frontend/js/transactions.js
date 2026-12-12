@@ -1,5 +1,7 @@
 import { afterSave, api, byId, copyText, descriptionList, downloadFile, element, feedback, listRow, money, onForm } from "./api.js";
 
+import { emptyState, icon, selectSegment } from "./ui.js";
+
 export function statusLabel(item) {
   if (item.kind === "beneficiary_transfer" && item.requestedMinor === null && !item.payoutReference) return "Recorded locally";
   return {
@@ -43,21 +45,15 @@ export function showActivity(id, rows, field, value, empty) {
   if (!rows.length) list.append(element("li", empty));
 }
 
-export function renderTransactions(rows, onDetails = null, empty = "No activity to show yet.") {
+export function renderTransactions(rows) {
   const body = byId("activities");
   body.replaceChildren();
   for (const item of rows) {
     const row = element("tr");
     const details = element("td");
-    if (onDetails) {
-      const button = element("button", item.description);
-      button.type = "button";
-      button.setAttribute("aria-label", "View " + item.description + ", " + money(item.amount));
-      button.onclick = () => onDetails(item).catch((error) => feedback(error.message, true));
-      details.append(button);
-    } else {
-      details.textContent = item.description;
-    }
+    const link = element("a", item.description);
+    link.href = "/pages/transactions.html?" + new URLSearchParams({ id: item.id });
+    details.append(link);
     const flow = [item.source, item.destination].filter(Boolean).join(" → ");
     details.append(element("small", [kinds[item.kind], item.category, flow].filter(Boolean).join(" · ")));
     details.append(element("small", item.providerReference || item.reference));
@@ -72,10 +68,51 @@ export function renderTransactions(rows, onDetails = null, empty = "No activity 
   }
   if (!rows.length) {
     const row = element("tr");
-    const cell = element("td", empty);
+    const cell = element("td", "No activity to show yet.");
     cell.colSpan = 4;
     row.append(cell);
     body.append(row);
+  }
+}
+
+function renderHistory(rows, onDetails, emptyMessage) {
+  const list = byId("history-list");
+  list.replaceChildren();
+  if (!rows.length) {
+    list.append(emptyState(emptyMessage));
+    return;
+  }
+  let month;
+  let group;
+  for (const item of rows) {
+    const date = new Date(item.createdAt);
+    const label = date.toLocaleDateString("en-NG", { month: "long", year: "numeric", timeZone: "Africa/Lagos" });
+    if (label !== month) {
+      month = label;
+      group = element("section");
+      group.className = "history-month";
+      group.append(element("h2", month));
+      list.append(group);
+    }
+    const row = element("button");
+    row.type = "button";
+    row.className = "history-row";
+    const symbol = element("span");
+    symbol.className = "movement-icon";
+    symbol.dataset.kind = item.kind;
+    symbol.append(icon(item.kind === "salary_received" ? "bank" : item.kind === "split" ? "rules" : "send"));
+    const name = element("span", item.description);
+    name.append(element("small", date.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" })));
+    const figures = element("span");
+    figures.className = "history-figures";
+    const amount = element("b", money(item.amount));
+    const status = element("span", statusLabel(item));
+    status.className = "badge";
+    status.dataset.status = item.status;
+    figures.append(amount, status);
+    row.append(symbol, name, figures);
+    row.onclick = () => onDetails(item).catch((error) => feedback(error.message, true));
+    group.append(row);
   }
 }
 
@@ -99,6 +136,23 @@ export async function showTransactions(state) {
     if (field.name && query.has(field.name)) field.value = query.get(field.name);
   }
   filters.hidden = false;
+  const advanced = byId("advanced-filters");
+  const more = byId("more-filters");
+  function setAdvanced(open) {
+    advanced.hidden = !open;
+    more.setAttribute("aria-expanded", String(open));
+  }
+  setAdvanced([...advanced.querySelectorAll("[name]")].some((item) => item.value));
+  more.onclick = () => setAdvanced(advanced.hidden);
+  const exportDialog = byId("export-dialog");
+  exportDialog.querySelector(".sheet-close").onclick = () => exportDialog.close();
+  byId("open-export").onclick = () => {
+    const { from, to } = filters.elements;
+    byId("export-period").textContent = from.value || to.value
+      ? "From " + (from.value || "your first transaction") + " to " + (to.value || "today")
+      : "All dates. Choose a date range in More filters to export a shorter period.";
+    exportDialog.showModal();
+  };
   function statementPath(format) {
     const { from, to } = filters.elements;
     return "/statements/" + format + "?" + new URLSearchParams({ from: from.value, to: to.value });
@@ -169,11 +223,16 @@ export async function showTransactions(state) {
   }
 
   const dialog = byId("transaction-detail");
+  dialog.querySelector(".back").onclick = () => dialog.close();
   async function showDetails(item) {
     if (item.type === "split") return receipt(item.id);
     byId("transaction-title").textContent = item.description;
+    byId("transaction-kind").textContent = kinds[item.kind] || item.type;
+    byId("transaction-amount").textContent = money(item.amount);
+    byId("transaction-status").textContent = statusLabel(item);
+    byId("transaction-status").dataset.status = item.status;
     const fields = [
-      ["Ledger reference", item.ledgerReference], ["Provider reference", item.providerReference], ["Type", kinds[item.kind]],
+      ["Settlement reference", item.reference], ["Ledger reference", item.ledgerReference], ["Provider reference", item.providerReference], ["Type", kinds[item.kind]],
       ["Date and time (Nigeria)", dateTime(item.createdAt)], ["Amount", money(item.amount)], ["Status", statusLabel(item)],
       ["Source", item.source], ["Destination", item.destination], ["Category", item.category], ["Split rule reference", item.ruleId],
       ["Salary payment reference", item.salaryPaymentId], ["Priority", item.priority], ["Provider detail", item.payoutMessage],
@@ -181,7 +240,14 @@ export async function showTransactions(state) {
       ["Requested amount", item.requestedAmount === null ? null : money(item.requestedAmount)],
       ["Available at this priority", item.availableAmount === null ? null : money(item.availableAmount)]
     ];
-    byId("transaction-details").replaceChildren(...descriptionList(fields));
+    const mainFields = [
+      ["Settlement reference", item.providerReference || item.reference], ["Recipient / Destination", item.destination],
+      ["Time stamp", dateTime(item.createdAt)], ["Transaction type", kinds[item.kind]]
+    ];
+    byId("transaction-details").replaceChildren(...descriptionList(mainFields));
+    byId("extra-fields").replaceChildren(...descriptionList(fields.filter(([name]) =>
+      !["Settlement reference", "Type", "Status", "Amount", "Date and time (Nigeria)", "Destination"].includes(name))));
+    byId("transaction-extra").open = false;
     const splitLink = byId("transaction-split-link");
     splitLink.hidden = !item.splitId;
     if (item.splitId) splitLink.href = "/pages/transactions.html?split=" + encodeURIComponent(item.splitId);
@@ -209,10 +275,13 @@ export async function showTransactions(state) {
   const pageSize = 20;
   let page = 0;
   let matches = [];
+  let tab = "all";
+  let request = 0;
+  const tabs = byId("history-tabs");
   function renderPage() {
     const pages = Math.max(1, Math.ceil(matches.length / pageSize));
-    renderTransactions(matches.slice(page * pageSize, (page + 1) * pageSize), showDetails,
-      state.transactions.length ? "No transactions match your filters." : "No transactions available yet.");
+    renderHistory(matches.slice(page * pageSize, (page + 1) * pageSize), showDetails,
+      state.transactions.length ? "No transactions match your filters." : "No Transactions Yet");
     byId("transaction-pagination").hidden = pages === 1;
     previous.disabled = page === 0;
     next.disabled = page + 1 === pages;
@@ -220,10 +289,43 @@ export async function showTransactions(state) {
   }
   async function load(data) {
     if (query.has("ruleId")) data.ruleId = query.get("ruleId");
-    matches = await api("/transactions?" + new URLSearchParams(data));
+    const id = ++request;
+    let entries;
+    const list = byId("history-list");
+    list.setAttribute("aria-busy", "true");
+    try {
+      entries = await api("/transactions?" + new URLSearchParams(data));
+    } catch (error) {
+      if (id === request) throw error;
+      return;
+    } finally {
+      if (id === request) list.setAttribute("aria-busy", "false");
+    }
+    if (id !== request) return;
+    matches = entries.filter((item) => tab === "all" || (tab === "wallet"
+      ? ["wallet_allocation", "wallet_return"].includes(item.kind) : item.kind === "beneficiary_transfer"));
     page = 0;
     renderPage();
   }
+  const search = () => load(Object.fromEntries(new FormData(filters))).catch((error) => feedback(error.message, true));
+  let timer;
+  filters.elements.query.oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(search, 180);
+  };
+  tabs.onclick = (event) => {
+    const choice = event.target.closest("button[value]");
+    if (!choice) return;
+    tab = choice.value;
+    selectSegment(tabs, tab);
+    filters.elements.kind.value = "";
+    search();
+  };
+  filters.elements.kind.onchange = () => {
+    tab = "all";
+    selectSegment(tabs, tab);
+  };
+  selectSegment(tabs, tab);
   onForm("transaction-filters", load);
   previous.onclick = () => { page -= 1; renderPage(); };
   next.onclick = () => { page += 1; renderPage(); };

@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#193f35">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f7f7">
   <title>Wallets · PaySplit</title>
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/app.css">
   <script type="module" src="/js/dashboard.js"></script>
 </head>
 <body data-page="wallets" data-private>
@@ -16,6 +17,7 @@
     <main id="main">
       <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
       <h1>Wallets</h1>
+      <nav class="destination-tabs segments" aria-label="Destinations"><a href="/pages/wallets.html" aria-current="page">Wallets</a><a href="/pages/beneficiaries.html">Beneficiaries</a></nav>
       <p id="feedback" role="status" aria-live="polite"></p>
       <div class="columns">
         <section class="card">
@@ -60,5 +62,6 @@
       </section>
     </main>
   </div>
+  <nav class="home-dock" aria-label="Main navigation"></nav>
 </body>
 </html>
