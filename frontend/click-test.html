@@ -1,6 +1,6 @@
 <!doctype html><meta charset="utf-8"><body><iframe id="f" src="/?view=landing" style="width:1440px;height:1000px;border:0"></iframe><pre id="result">loading</pre><script>
 const frame = document.getElementById("f");
-frame.onload = () => {
+function test() {
   const doc = frame.contentDocument;
   const report = [...doc.querySelectorAll(".landing-nav a, .login-link, .start-link, .phone-badge")].map((link) => {
     const rect = link.getBoundingClientRect();
@@ -8,5 +8,7 @@ frame.onload = () => {
     return `${link.textContent.trim().replace(/\s+/g, " ")} => ${hit === link || link.contains(hit) ? "CLICKABLE" : "BLOCKED by " + hit?.className}`;
   });
   document.getElementById("result").textContent = report.join("\n");
-};
+}
+frame.addEventListener("load", () => setTimeout(test, 500));
+setTimeout(test, 2500);
 </script></body>
