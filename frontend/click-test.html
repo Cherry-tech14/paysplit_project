@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><body><iframe id="f" src="/?view=landing" style="width:1440px;height:1000px;border:0"></iframe><pre id="result">loading</pre><script>
+const frame = document.getElementById("f");
+frame.onload = () => {
+  const doc = frame.contentDocument;
+  const report = [...doc.querySelectorAll(".landing-nav a, .login-link, .start-link, .phone-badge")].map((link) => {
+    const rect = link.getBoundingClientRect();
+    const hit = doc.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return `${link.textContent.trim().replace(/\s+/g, " ")} => ${hit === link || link.contains(hit) ? "CLICKABLE" : "BLOCKED by " + hit?.className}`;
+  });
+  document.getElementById("result").textContent = report.join("\n");
+};
+</script></body>
