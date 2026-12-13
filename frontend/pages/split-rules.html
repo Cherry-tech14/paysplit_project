@@ -17,7 +17,7 @@
     <main id="main">
       <p id="feedback" role="status" aria-live="polite"></p>
       <div id="rule-overview">
-        <header class="screen-head center rules-header"><h1>Split Rules</h1></header>
+        <header class="page-head rules-header"><h1>Split Rules</h1><button type="button" id="add-rule" class="primary" disabled>+ Add New Rule</button></header>
         <div class="rule-layout">
           <section class="allocation-card" aria-labelledby="allocation-heading">
             <div class="section-head"><h2 id="allocation-heading">Allocation Progress</h2><b id="allocation-percent">—</b></div>
@@ -30,13 +30,13 @@
               <div><dt>Total Unallocated</dt><dd id="allocation-unallocated">—</dd></div>
             </dl>
           </section>
-          <section class="salary-rules" aria-labelledby="rules-heading"><h2 id="rules-heading">Salary Rules</h2>
+          <section class="salary-rules" aria-labelledby="rules-heading"><h2 id="rules-heading">All Salary Rules</h2>
             <div class="toolbar-line">
               <div inert class="segments" id="rule-filter" role="group" aria-label="Rule status">
                 <button type="button" value="" aria-pressed="true">All</button><button type="button" value="active">Active</button><button type="button" value="paused">Paused</button><button type="button" value="draft">Draft</button>
               </div>
-              <button type="button" id="add-rule" class="primary" disabled>+ Add New Rule</button>
             </div>
+            <div class="rule-table-head" aria-hidden="true"><span>Rule Name</span><span>Destination</span><span>Method</span><span>Priority</span><span>Allocated</span><span>Action</span></div>
             <ul id="rule-list" class="rule-cards"></ul>
           </section>
         </div>

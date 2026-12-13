@@ -24,14 +24,21 @@ export function renderRules(rules, editable = false, kyc = true) {
     const row = element("li");
     const link = element("a");
     link.href = ruleUrl("rule", rule.id);
-    const title = element("span", rule.name);
-    title.append(element("small", detail));
-    const method = element("span", ruleTypes[rule.type]);
-    method.className = "badge good";
-    method.title = amountOf(rule);
-    const arrow = element("span");
-    arrow.className = "chevron";
-    link.append(title, method, arrow);
+    link.className = "rule-row-link";
+    const title = element("span");
+    title.className = "rule-name";
+    title.append(element("strong", rule.name), element("small", rule.category || status));
+    const destinationName = element("span", destination || "—");
+    destinationName.className = "rule-destination";
+    const method = element("span", amountOf(rule));
+    method.className = "rule-method";
+    const priority = element("span", "Priority " + rule.priority);
+    priority.className = "rule-priority";
+    const allocated = element("span", rule.status === "active" ? amountOf(rule) : "—");
+    allocated.className = "rule-allocated";
+    const arrow = element("span", "⋯");
+    arrow.className = "rule-action";
+    link.append(title, destinationName, method, priority, allocated, arrow);
     row.append(link);
     list.append(row);
   }
@@ -46,7 +53,7 @@ export function renderRules(rules, editable = false, kyc = true) {
 function allocationSummary(state) {
   const receipt = state.splitHistory.find((item) => item.salaryAmount > 0 && Number.isFinite(item.remaining));
   const salary = receipt?.salaryAmount || 0;
-  const allocated = (receipt?.walletAllocated || 0) + (receipt?.beneficiaryTransferred || 0);
+  const allocated = (receipt?.walletAllocated || 0) + (receipt?.beneficiaryTransferred || 0) + (receipt?.simulated || 0);
   const remaining = receipt?.remaining || 0;
   byId("allocation-percent").textContent = (salary ? Math.round(100 * allocated / salary) : 0) + "% of Salary";
   for (const [id, value] of Object.entries({ salary, total: allocated, remainder: remaining, unallocated: remaining })) {

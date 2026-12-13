@@ -54,17 +54,26 @@ async function openWorkspace() {
     const { renderTransactions } = await import("/js/transactions.js");
     const { showSalary } = await import("/js/salary.js");
     const summary = state.transactions.filter((t) => t.affectsSalaryAccount);
-    const successful = state.transactions.filter((t) => t.type === "transfer" && t.status === "completed");
+    const successful = state.transactions.filter((t) => t.type === "transfer" && ["completed", "simulated"].includes(t.status));
+    const latestSplit = state.splitHistory.find((item) => item.salaryAmount > 0 && Number.isFinite(item.remaining));
+    const latestAllocated = latestSplit
+      ? (latestSplit.walletAllocated || 0) + (latestSplit.beneficiaryTransferred || 0) + (latestSplit.simulated || 0)
+      : 0;
     const firstName = state.profile.firstName || state.user.name.trim().split(/\s+/)[0];
     const initials = [firstName, state.profile.lastName].filter(Boolean).map((name) => [...name][0]);
-    byId("greeting").textContent = firstName ? "Hello, " + firstName + "!" : "Home";
+    const hour = Number(new Date().toLocaleString("en-US", { hour: "2-digit", hour12: false, timeZone: "Africa/Lagos" }));
+    const salutation = hour < 12 ? "Good Morning" : hour < 17 ? "Good Afternoon" : "Good Evening";
+    byId("greeting").textContent = firstName ? salutation + ", " + firstName + "!" : "Home";
     byId("home-initials").textContent = initials.join("").toUpperCase() || "P";
     const today = new Date();
     const date = byId("home-date");
     date.dateTime = today.toISOString();
-    date.textContent = today.toLocaleDateString("en-US", {
-      weekday: "long", month: "short", day: "numeric", year: "numeric", timeZone: "Africa/Lagos",
-    });
+    const day = Number(today.toLocaleDateString("en-US", { day: "numeric", timeZone: "Africa/Lagos" }));
+    const ordinal = day % 100 >= 11 && day % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[day % 10] || "th");
+    const weekday = today.toLocaleDateString("en-US", { weekday: "long", timeZone: "Africa/Lagos" });
+    const month = today.toLocaleDateString("en-US", { month: "long", timeZone: "Africa/Lagos" });
+    const year = today.toLocaleDateString("en-US", { year: "numeric", timeZone: "Africa/Lagos" });
+    date.textContent = weekday + ", " + month + " " + day + ordinal + ", " + year;
     const headlineMoney = (value) => money(value).replace(/\.00$/, "");
     const eye = byId("balance-eye");
     function showBalance(masked) {
@@ -90,10 +99,17 @@ async function openWorkspace() {
       const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, 1)).toISOString().slice(0, 7);
       const includes = (row) => period.value === "all" || new Date(Date.parse(row.createdAt) + 3600000).toISOString().slice(0, 7) >= first;
       const total = (rows) => rows.filter(includes).reduce((sum, row) => sum + Math.abs(row.amountMinor), 0) / 100;
-      byId("income").textContent = headlineMoney(total(summary.filter((row) => row.type === "payin")));
-      byId("distributed").textContent = headlineMoney(total(successful));
-      const simulated = total(state.transactions.filter((row) => row.status === "simulated"));
+      byId("income").textContent = headlineMoney(latestAllocated);
+      byId("distributed").textContent = headlineMoney(state.wallets.reduce((sum, item) => sum + item.balance, 0));
+      const simulated = latestSplit?.simulated || 0;
       byId("dashboard-allocation-note").textContent = simulated ? money(simulated) + " in simulated Beneficiary transfers" : "";
+      const running = state.rules.filter((rule) => rule.active && !rule.archived).length;
+      const percent = latestSplit?.salaryAmount ? Math.round(latestAllocated / latestSplit.salaryAmount * 100) : 0;
+      byId("summary-split-note").textContent = running
+        ? running + (running === 1 ? " rule running" : " rules running") + (percent ? " · " + percent + "% of salary" : "")
+        : "No active rules yet";
+      byId("summary-wallet-note").textContent = state.wallets.length
+        ? state.wallets.length + (state.wallets.length === 1 ? " active wallet" : " active wallets") : "No wallets yet";
     }
     period.onchange = showPeriod;
     showPeriod();
@@ -102,8 +118,13 @@ async function openWorkspace() {
     if (activeRules.length > 4) byId("manage-rules").textContent = "View all " + activeRules.length;
     const walletRows = state.wallets.map((item) => listRow(item.name, item.category, money(item.balance)));
     byId("wallet-summary").append(...(walletRows.length ? walletRows : [element("li", "Create a Wallet for your first goal.")]));
-    byId("wallet-total").textContent = headlineMoney(state.wallets.reduce((sum, item) => sum + item.balance, 0));
-    renderTransactions(summary.slice(0, 5));
+    const nextSplit = state.salary.nextExpectedSplitDate || state.salary.nextExpectedDate;
+    byId("wallet-total").textContent = nextSplit
+      ? new Date(nextSplit + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
+      : "Not scheduled";
+    byId("summary-next-note").textContent = nextSplit ? "Fund status: Awaiting salary" : "Fund status: Unavailable";
+    const recent = state.transactions.filter((row) => ["payin", "transfer", "split"].includes(row.type)).slice(0, 5);
+    renderTransactions(recent, "dashboard");
     const draw = () => drawChart(summary.filter((row) => row.type === "payin").concat(successful), element, headlineMoney);
     byId("chart-period").onchange = byId("chart-mode").onchange = draw;
     draw();
@@ -130,8 +151,9 @@ function connectSummaryPages(byId) {
 
 function showSalaryPartition(history, byId, money) {
   const receipt = history.find((item) => item.salaryAmount > 0 && Number.isFinite(item.remaining));
+  const beneficiaryAmount = (receipt?.beneficiaryTransferred || 0) + (receipt?.simulated || 0);
   byId("partition-wallets").textContent = money(receipt?.walletAllocated || 0);
-  byId("partition-beneficiaries").textContent = money(receipt?.beneficiaryTransferred || 0);
+  byId("partition-beneficiaries").textContent = money(beneficiaryAmount);
   if (!receipt) {
     byId("home-partition-amount").textContent = money(0);
     return;
@@ -140,7 +162,7 @@ function showSalaryPartition(history, byId, money) {
   const percent = Math.max(0, Math.min(100, receipt.remaining / receipt.salaryAmount * 100));
   // The colored arcs use the same salary base and destinations as the figures below them.
   let position = 0;
-  for (const [id, amount] of [["home-ring-wallet", receipt.walletAllocated], ["home-ring-beneficiary", receipt.beneficiaryTransferred]]) {
+  for (const [id, amount] of [["home-ring-wallet", receipt.walletAllocated], ["home-ring-beneficiary", beneficiaryAmount]]) {
     const width = Math.max(0, Math.min(100 - position, amount / receipt.salaryAmount * 100));
     const gap = position && width ? Math.min(2, width / 2) : 0;
     const arc = byId(id);

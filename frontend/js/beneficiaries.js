@@ -1,5 +1,6 @@
-import { afterSave, api, byId, confirmReview, descriptionList, element, feedback, listRow, onForm, ruleLink } from "./api.js";
+import { afterSave, api, byId, confirmReview, descriptionList, element, feedback, onForm, ruleLink } from "./api.js";
 import { showActivity } from "./transactions.js";
+import { icon } from "./ui.js";
 
 export async function showBeneficiaries(state) {
   const id = new URLSearchParams(location.search).get("id");
@@ -31,19 +32,45 @@ export async function showBeneficiaries(state) {
   fields.category.value = "Other";
 
   const list = byId("beneficiary-list");
-  for (const item of state.beneficiaries) {
-    const row = listRow(item.name, item.category + " · " + item.bank, item.account);
+  for (const [index, item] of state.beneficiaries.entries()) {
+    const row = element("li");
+    row.className = "beneficiary-row";
+    row.dataset.tone = index % 3 === 0 ? "green" : index % 3 === 1 ? "red" : "blue";
+    const recipient = element("span");
+    recipient.className = "beneficiary-recipient";
+    const avatar = element("span");
+    avatar.className = "beneficiary-avatar";
+    avatar.append(icon("people"));
+    const copy = element("span");
+    copy.append(element("strong", item.name), element("small", "External transfer"));
+    recipient.append(avatar, copy);
+    const bank = element("span", item.bank);
+    const account = element("span", item.account);
+    const category = element("span", item.category);
+    category.className = "beneficiary-category";
     const detail = element("a", "View");
     detail.setAttribute("aria-label", "View " + item.name);
     detail.href = "/pages/beneficiaries.html?id=" + encodeURIComponent(item.id);
-    row.append(detail);
+    detail.className = "beneficiary-action";
+    row.append(recipient, bank, account, category, detail);
     list.append(row);
   }
   if (!list.children.length) list.append(element("li", "No beneficiaries saved yet."));
 
   const card = byId("beneficiary-form-card");
   const path = selected ? "/beneficiaries/" + encodeURIComponent(selected.id) : "/beneficiaries";
-  card.hidden = Boolean(selected);
+  card.hidden = true;
+  byId("new-beneficiary").onclick = () => {
+    form.reset();
+    fields.category.value = "Other";
+    byId("beneficiary-form-heading").textContent = "Add Recipient/Beneficiary";
+    byId("save-beneficiary").textContent = "Save beneficiary";
+    byId("beneficiary-save-rule").hidden = false;
+    byId("cancel-payout-link").hidden = false;
+    byId("cancel-payout-link").onclick = () => { card.hidden = true; };
+    card.hidden = false;
+    fields.name.focus();
+  };
   if (selected) {
     showDetail(selected, path);
     byId("edit-payout").onclick = () => {

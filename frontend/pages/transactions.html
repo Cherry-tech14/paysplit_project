@@ -15,9 +15,10 @@
   <div class="shell">
     <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
     <main id="main">
-      <h1 class="history-title">History</h1>
+      <h1 class="history-title">Transactions</h1>
       <p id="feedback" role="status" aria-live="polite"></p>
       <section id="account-ledger" aria-label="Transaction history">
+        <div class="history-card-head"><h2>Transaction &amp; Splits History</h2></div>
         <form class="history-toolbar" id="transaction-filters" role="search" hidden>
           <div class="search-line">
             <label class="search-box" data-icon="search"><span class="sr-only">Search transactions</span><input type="search" name="query" maxlength="120" placeholder="Search"></label>
@@ -52,6 +53,9 @@
           </div>
         </form>
         <button id="refresh-payouts" class="secondary" hidden>Refresh payouts</button>
+        <div class="history-columns" aria-hidden="true">
+          <span>Reference</span><span>Destination</span><span>Category</span><span>Date</span><span>Status</span><span>Amount</span>
+        </div>
         <div id="history-list" aria-live="polite"></div>
         <div class="transaction-pagination" id="transaction-pagination" hidden>
           <button type="button" id="transactions-previous" class="secondary">Previous</button>

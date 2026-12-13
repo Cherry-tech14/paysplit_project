@@ -45,9 +45,46 @@ export function showActivity(id, rows, field, value, empty) {
   if (!rows.length) list.append(element("li", empty));
 }
 
-export function renderTransactions(rows) {
+export function renderTransactions(rows, variant = "default") {
   const body = byId("activities");
   body.replaceChildren();
+  if (variant === "dashboard") {
+    for (const item of rows) {
+      const row = element("tr");
+      const destination = element("td");
+      const destinationLine = element("span");
+      destinationLine.className = "dashboard-destination";
+      const symbol = element("span");
+      symbol.className = "movement-icon";
+      symbol.dataset.kind = item.kind;
+      symbol.append(icon(item.kind === "salary_received" ? "bank" : item.kind === "split" ? "rules" : "send"));
+      const link = element("a", item.destination || item.description || "Salary activity");
+      link.href = "/pages/transactions.html?" + new URLSearchParams({ id: item.id });
+      destinationLine.append(symbol, link);
+      destination.append(destinationLine);
+      const category = element("td", item.category || kinds[item.kind] || "Salary");
+      const date = element("td", new Date(item.createdAt).toLocaleDateString("en-US", {
+        month: "short", day: "numeric", year: "numeric", timeZone: "Africa/Lagos",
+      }));
+      const status = element("td");
+      const badge = element("span", statusLabel(item));
+      badge.className = "badge";
+      badge.dataset.status = item.status;
+      status.append(badge);
+      const amount = element("td", money(item.amount));
+      amount.className = "history-amount";
+      row.append(destination, category, date, status, amount);
+      body.append(row);
+    }
+    if (!rows.length) {
+      const row = element("tr");
+      const cell = element("td", "No activity to show yet.");
+      cell.colSpan = 5;
+      row.append(cell);
+      body.append(row);
+    }
+    return;
+  }
   for (const item of rows) {
     const row = element("tr");
     const details = element("td");
@@ -82,37 +119,37 @@ function renderHistory(rows, onDetails, emptyMessage) {
     list.append(emptyState(emptyMessage));
     return;
   }
-  let month;
-  let group;
   for (const item of rows) {
     const date = new Date(item.createdAt);
-    const label = date.toLocaleDateString("en-NG", { month: "long", year: "numeric", timeZone: "Africa/Lagos" });
-    if (label !== month) {
-      month = label;
-      group = element("section");
-      group.className = "history-month";
-      group.append(element("h2", month));
-      list.append(group);
-    }
     const row = element("button");
     row.type = "button";
     row.className = "history-row";
+    const reference = element("span", item.providerReference || item.reference || "—");
+    reference.className = "history-reference";
     const symbol = element("span");
     symbol.className = "movement-icon";
     symbol.dataset.kind = item.kind;
     symbol.append(icon(item.kind === "salary_received" ? "bank" : item.kind === "split" ? "rules" : "send"));
-    const name = element("span", item.description);
-    name.append(element("small", date.toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" })));
-    const figures = element("span");
-    figures.className = "history-figures";
+    const name = element("span");
+    name.className = "history-destination";
+    name.append(symbol, element("span", item.destination || item.description));
+    const category = element("span", item.category || kinds[item.kind] || "Salary");
+    category.className = "history-category";
+    const when = element("span", date.toLocaleString("en-NG", { day: "numeric", month: "short", year: "numeric",
+      hour: "numeric", minute: "2-digit", timeZone: "Africa/Lagos" }));
+    when.className = "history-date";
     const amount = element("b", money(item.amount));
+    amount.className = "history-amount";
+    amount.dataset.kind = item.kind;
     const status = element("span", statusLabel(item));
     status.className = "badge";
     status.dataset.status = item.status;
-    figures.append(amount, status);
-    row.append(symbol, name, figures);
+    const state = element("span");
+    state.className = "history-status";
+    state.append(status);
+    row.append(reference, name, category, when, state, amount);
     row.onclick = () => onDetails(item).catch((error) => feedback(error.message, true));
-    group.append(row);
+    list.append(row);
   }
 }
 

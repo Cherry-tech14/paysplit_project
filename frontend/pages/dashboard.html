@@ -45,13 +45,20 @@
           <p id="home-notice-message" aria-live="polite">Loading notifications…</p>
           <div class="home-notice-pages" id="home-notice-pages" role="group" aria-label="Recent notifications" hidden></div>
         </section>
+        <div class="home-hero-actions">
+          <a class="hero-action" href="/pages/transactions.html">
+            <span>Export</span>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v11m-4-4 4 4 4-4M5 17v3h14v-3"/></svg>
+          </a>
+          <a class="hero-action primary" href="/pages/wallets.html#manage-wallet">+ Create Wallet</a>
+        </div>
       </div>
 
       <div class="home-overview">
         <section class="stats home-summary" id="home-summary" aria-label="Salary summary">
           <article class="card">
             <div class="home-card-heading">
-              <h2 id="balance-title">Unallocated Balance</h2>
+              <h2 id="balance-title">Salary Account Balance</h2>
               <a class="home-link" href="#salary-account">Configure</a>
             </div>
             <div class="balance-line"><strong class="amount" id="balance">—</strong>
@@ -59,19 +66,19 @@
             <div class="balance-meta"><small id="home-bank">Salary account</small><a id="home-account-details" href="/pages/settings.html#account" hidden>View Account Details</a></div>
           </article>
           <article class="card">
-            <div class="home-card-heading"><h2>Income received</h2></div>
+            <div class="home-card-heading"><h2>Split Allocation</h2><a class="home-link" href="/pages/split-rules.html">View</a></div>
             <strong class="amount" id="income">—</strong>
-            <small>Confirmed salary payments</small>
+            <small id="summary-split-note">Running this month</small>
           </article>
           <article class="card">
-            <div class="home-card-heading"><h2>Successfully allocated</h2></div>
+            <div class="home-card-heading"><h2>Total in Wallets</h2><a class="home-link" href="/pages/wallets.html">View</a></div>
             <strong class="amount" id="distributed">—</strong>
-            <small>Wallets and Beneficiary transfers</small>
+            <small id="summary-wallet-note">Active wallets</small>
           </article>
           <article class="card">
-            <div class="home-card-heading"><h2>Total Wallet balance</h2></div>
-            <strong class="amount" id="wallet-total">—</strong>
-            <small>Available across your Wallets</small>
+            <div class="home-card-heading"><h2>Expected Next Split Run</h2><a class="home-link" href="/pages/split-rules.html">View</a></div>
+            <strong class="amount summary-date" id="wallet-total">—</strong>
+            <small id="summary-next-note">Fund status: Unavailable</small>
           </article>
         </section>
         <div class="home-summary-pages" id="home-summary-pages" role="group" aria-label="Salary summary pages">
@@ -122,6 +129,33 @@
             <div id="chart-empty" hidden></div>
           </section>
         </div>
+        <div class="home-bottom-layout">
+          <section class="card home-recent" aria-labelledby="recent-heading">
+            <div class="section-head">
+              <h2 id="recent-heading">Recent Activity &amp; Splits</h2>
+              <a href="/pages/transactions.html">View all</a>
+            </div>
+            <div class="table-wrap">
+              <table class="responsive-transactions" aria-labelledby="recent-heading">
+                <thead><tr><th>Destination</th><th>Category</th><th>Date</th><th>Status</th><th>Amount</th></tr></thead>
+                <tbody id="activities"></tbody>
+              </table>
+            </div>
+          </section>
+          <section class="card home-wallets" aria-labelledby="wallet-summary-heading">
+            <div class="section-head">
+              <h2 id="wallet-summary-heading">Wallets</h2>
+              <a href="/pages/wallets.html">View all</a>
+            </div>
+            <ul class="rows" id="wallet-summary"></ul>
+          </section>
+        </div>
+
+        <label class="period-select">Summary period<select id="dashboard-period">
+          <option value="all">All time</option><option value="month">This month</option><option value="half">Last six months</option>
+        </select></label>
+        <p class="muted" id="dashboard-allocation-note"></p>
+
         <div class="home-account-panels">
             <div class="topbar">
               <div class="home-account-links">
@@ -156,36 +190,12 @@
             </section>
         </div>
 
-        <label class="period-select">Summary period<select id="dashboard-period">
-          <option value="all">All time</option><option value="month">This month</option><option value="half">Last six months</option>
-        </select></label>
-        <p class="muted" id="dashboard-allocation-note"></p>
-
-        <div class="columns">
-          <section class="card">
-            <div class="section-head"><h2>Wallet balances</h2><a href="/pages/wallets.html">View Wallets</a></div>
-            <ul class="rows" id="wallet-summary"></ul>
-          </section>
-          <section class="card">
-            <div class="section-head">
-              <h2>Split rules</h2>
-              <a id="manage-rules" href="/pages/split-rules.html">Manage</a>
-            </div>
-            <ul id="rule-list" class="rows"></ul>
-          </section>
-        </div>
-
-        <section class="card" aria-labelledby="recent-heading">
+        <section class="card home-rules" aria-labelledby="home-rules-heading">
           <div class="section-head">
-            <h2 id="recent-heading">Recent activity</h2>
-            <a href="/pages/transactions.html">View all</a>
+            <h2 id="home-rules-heading">Split rules</h2>
+            <a id="manage-rules" href="/pages/split-rules.html">Manage</a>
           </div>
-          <div class="table-wrap">
-            <table class="responsive-transactions" aria-labelledby="recent-heading">
-              <thead><tr><th>Date</th><th>Transaction</th><th>Amount</th><th>Status</th></tr></thead>
-              <tbody id="activities"></tbody>
-            </table>
-          </div>
+          <ul id="rule-list" class="rows"></ul>
         </section>
       </div>
       <dialog id="setup-dialog" class="sheet setup-sheet" aria-labelledby="setup-title">

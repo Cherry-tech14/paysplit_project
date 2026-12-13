@@ -16,25 +16,68 @@
     <aside class="sidebar" id="sidebar"><a class="brand" href="/pages/dashboard.html">PaySplit</a></aside>
     <main id="main">
       <div class="topbar"><span id="wallet-mode"></span><a id="verification-link" href="/pages/kyc.html">Identity verification</a></div>
-      <h1>Wallets</h1>
-      <nav class="destination-tabs segments" aria-label="Destinations"><a href="/pages/wallets.html" aria-current="page">Wallets</a><a href="/pages/beneficiaries.html">Beneficiaries</a></nav>
+      <header class="page-head" id="overview-head">
+        <h1>Destinations</h1>
+        <button class="primary" type="button" id="new-wallet">+ Add New Wallet</button>
+      </header>
+      <nav class="destination-tabs segments" aria-label="Destinations"><a href="/pages/wallets.html" aria-current="page">Wallets</a><a href="/pages/beneficiaries.html">Beneficiary</a></nav>
       <p id="feedback" role="status" aria-live="polite"></p>
-      <div class="columns">
-        <section class="card">
-          <div class="section-head"><h2>Your Wallets</h2><a href="/pages/wallets.html#manage-wallet">New Wallet</a></div>
-          <ul id="wallet-list" class="rows"></ul>
+      <section class="destination-panel" id="wallet-overview" aria-label="Wallets">
+        <div class="wallet-cards" id="wallet-cards"></div>
+        <section class="card wallet-activity-card" aria-labelledby="wallet-activity-heading">
+          <div class="section-head"><h2 id="wallet-activity-heading">All Wallet Activity</h2><a href="/pages/transactions.html">View all</a></div>
+          <div class="wallet-activity-head" aria-hidden="true"><span>Reference</span><span>Destination</span><span>Category</span><span>Date</span><span>Status</span><span>Amount</span></div>
+          <div id="all-wallet-activity"></div>
         </section>
-        <section class="card" id="manage-wallet">
-          <h2 id="wallet-title">Create a Wallet</h2>
-          <div class="destination-detail" id="wallet-detail" hidden>
-            <strong class="amount" id="wallet-balance"></strong>
-            <p id="wallet-category"></p>
-            <p id="wallet-description"></p>
-            <p id="wallet-target" hidden></p>
-            <progress id="wallet-progress" aria-label="Progress toward Wallet target" hidden></progress>
-            <p class="actions" id="wallet-rule"></p>
-            <dl id="wallet-totals"></dl>
+      </section>
+      <section class="wallet-detail-page" id="wallet-detail-page" hidden>
+        <header class="page-head wallet-detail-head">
+          <div class="wallet-detail-title">
+            <a class="icon-button back" data-icon="arrow" href="/pages/wallets.html" aria-label="Back to Destinations"></a>
+            <h1 id="wallet-detail-title">Wallet</h1>
           </div>
+          <button class="primary" type="button" id="edit-wallet">Edit Wallet</button>
+        </header>
+        <p class="wallet-detail-description" id="wallet-detail-description"></p>
+        <section class="card wallet-detail-summary" aria-label="Wallet summary">
+          <dl class="wallet-detail-stats">
+            <div><dt>Available Balance</dt><dd id="wallet-detail-balance">—</dd></div>
+            <div><dt>Total Allocated</dt><dd id="wallet-detail-allocated">—</dd></div>
+            <div><dt>Total Moved Back</dt><dd id="wallet-detail-returned">—</dd></div>
+            <div><dt>Goal Progress Target</dt><dd id="wallet-detail-target">—</dd></div>
+          </dl>
+          <div class="wallet-detail-progress">
+            <span id="wallet-detail-progress-label">No target set</span>
+            <progress id="wallet-detail-progress" aria-label="Progress toward Wallet target" hidden></progress>
+          </div>
+        </section>
+        <section class="card wallet-linked-rule" aria-labelledby="wallet-rule-heading">
+          <div class="section-head"><h2 id="wallet-rule-heading">Linked Rule</h2><a id="wallet-detail-rule-link"></a></div>
+          <div class="wallet-rule-row">
+            <span class="wallet-rule-icon" data-icon="rules" aria-hidden="true"></span>
+            <div><strong id="wallet-detail-rule-name">No split rule yet</strong><small id="wallet-detail-rule-status">Create a rule to route part of each salary here.</small></div>
+          </div>
+        </section>
+        <section class="card wallet-history-card" aria-labelledby="wallet-history-heading">
+          <div class="section-head"><h2 id="wallet-history-heading">Wallet Transaction History</h2><a id="wallet-history-link">View all</a></div>
+          <div class="wallet-activity-head" aria-hidden="true"><span>Reference</span><span>Destination</span><span>Category</span><span>Date</span><span>Status</span><span>Amount</span></div>
+          <div id="wallet-history-list"></div>
+        </section>
+        <section class="card" id="return-wallet" hidden>
+          <h2>Move money back to your salary account</h2>
+          <p id="return-wallet-status"></p>
+          <form id="wallet-return-form" method="post" hidden>
+            <label>Amount (NGN)<input name="amount" type="number" min="0.01" step="0.01" required></label>
+            <button type="submit" disabled>Review move to salary account</button>
+          </form>
+        </section>
+      </section>
+      <dialog id="wallet-editor" class="sheet" aria-labelledby="wallet-title">
+        <header class="sheet-head"><button class="icon-button sheet-close" type="button" data-icon="close" aria-label="Close wallet editor"></button>
+          <h2 id="wallet-title">Create a Wallet</h2>
+          <p id="wallet-editor-copy">Set aside money for a goal and track its progress.</p>
+        </header>
+        <div class="sheet-body">
           <form method="post" id="wallet-form">
             <label>Wallet name<input name="name" maxlength="80" autocomplete="off" required></label>
             <label>Category<input name="category" maxlength="40" list="wallet-categories" required></label>
@@ -46,20 +89,8 @@
               <button class="secondary" type="submit" name="action" value="rule" id="wallet-save-rule" disabled>Save and create rule</button>
             </div>
           </form>
-        </section>
-      </div>
-      <section class="card" id="return-wallet" hidden>
-        <h2>Move money back to your salary account</h2>
-        <p id="return-wallet-status"></p>
-        <form id="wallet-return-form" method="post" hidden>
-          <label>Amount (NGN)<input name="amount" type="number" min="0.01" step="0.01" required></label>
-          <button type="submit" disabled>Review move to salary account</button>
-        </form>
-      </section>
-      <section class="card" id="wallet-activity" hidden>
-        <div class="section-head"><h2>Recent Wallet activity</h2><a id="wallet-activity-link">View transaction history</a></div>
-        <ul class="rows" id="wallet-activity-list"></ul>
-      </section>
+        </div>
+      </dialog>
     </main>
   </div>
   <nav class="home-dock" aria-label="Main navigation"></nav>

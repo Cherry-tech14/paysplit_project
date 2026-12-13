@@ -17,29 +17,43 @@
     <main id="main">
       <p id="feedback" role="status" aria-live="polite"></p>
       <div class="sub-screen kyc-content" id="verification-entry">
-        <header class="screen-head"><a class="icon-button back" data-icon="arrow" href="/pages/dashboard.html" aria-label="Back to Home"></a><h1>Identity Verification</h1></header>
-        <section class="card" aria-labelledby="kyc-state">
-          <h2 id="kyc-state" aria-live="polite">Verification status</h2><p id="kyc-description"></p>
-          <a class="button secondary" id="complete-profile" href="/pages/settings.html#profile" hidden>Complete profile</a>
+        <header class="page-head"><h1>Complete KYC</h1></header>
+        <div class="kyc-grid">
+          <aside class="kyc-rail" aria-label="Verification steps">
+            <div class="kyc-rail-icon" data-icon="shield" aria-hidden="true"></div>
+            <ol class="kyc-steps">
+              <li data-step="done"><span aria-hidden="true">✓</span>Profile Basics</li>
+              <li data-step="current"><span aria-hidden="true">●</span>Identity Verification</li>
+              <li><span aria-hidden="true">○</span>Biometric Liveness</li>
+            </ol>
+            <p>We ask for this information to verify your account and protect your salary.</p>
+          </aside>
+          <div class="kyc-panel">
+            <div class="kyc-panel-head"><a href="/pages/dashboard.html">← Previous</a><a href="/pages/dashboard.html">Skip step ›</a></div>
+            <section class="card" aria-labelledby="kyc-state">
+              <h2 id="kyc-state" aria-live="polite">Verification status</h2><p id="kyc-description"></p>
+              <a class="button secondary" id="complete-profile" href="/pages/settings.html#profile" hidden>Complete profile</a>
 
-          <form method="post" id="kyc-form" hidden>
-            <label>Identity method<select name="method" required><option value="">Choose a method</option></select></label>
-            <p id="identity-instructions" class="muted"></p>
-            <label id="demo-identifier" hidden><span id="demo-identifier-label">Sample identifier</span>
-              <input name="sampleIdentifier" inputmode="numeric" autocomplete="off" pattern="[0-9]{11}" maxlength="11" disabled>
-            </label>
-            <label class="checkbox"><input type="checkbox" required> I consent to this identity check.</label>
-            <button disabled id="verify">Start verification</button>
-          </form>
-          <a class="button" id="hosted-check" target="_blank" rel="noopener noreferrer" hidden>Continue to Didit in a new tab</a>
-          <div id="verification-controls">
-            <dl id="kyc-checks" hidden>
-              <dt>Identity</dt><dd id="id-result"></dd>
-              <dt>Camera liveness</dt><dd id="liveness-result"></dd>
-            </dl>
-            <button class="secondary" type="button" id="refresh-kyc" hidden>Refresh status</button>
+              <form method="post" id="kyc-form" hidden>
+                <label>Identity method<select name="method" required><option value="">Choose a method</option></select></label>
+                <p id="identity-instructions" class="muted"></p>
+                <label id="demo-identifier" hidden><span id="demo-identifier-label">Sample identifier</span>
+                  <input name="sampleIdentifier" inputmode="numeric" autocomplete="off" pattern="[0-9]{11}" maxlength="11" disabled>
+                </label>
+                <label class="checkbox"><input type="checkbox" required> I consent to this identity check.</label>
+                <button disabled id="verify">Start verification</button>
+              </form>
+              <a class="button" id="hosted-check" target="_blank" rel="noopener noreferrer" hidden>Continue to Didit in a new tab</a>
+              <div id="verification-controls">
+                <dl id="kyc-checks" hidden>
+                  <dt>Identity</dt><dd id="id-result"></dd>
+                  <dt>Camera liveness</dt><dd id="liveness-result"></dd>
+                </dl>
+                <button class="secondary" type="button" id="refresh-kyc" hidden>Refresh status</button>
+              </div>
+            </section>
           </div>
-        </section>
+        </div>
       </div>
       <section id="verification-success" class="sub-screen success-page" aria-labelledby="approved-title" hidden>
         <header class="rays approved-hero"><div class="check-medal" data-icon="check"></div>

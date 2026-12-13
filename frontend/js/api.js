@@ -104,38 +104,88 @@ export function showFlash() {
 
 export function workspace(state) {
   const links = [
-    ["dashboard", "Home", "home"], ["transactions", "History", "history"], ["wallets", "Wallets", "wallet"],
-    ["beneficiaries", "Beneficiaries", "people"], ["split-rules", "Split Rules", "rules"],
-    ["notifications", "Notifications", "bell"], ["settings", "Profile", "user"], ["kyc", "Verification", "shield"]
+    ["dashboard", "Dashboard", "home"], ["transactions", "Transactions", "history"], ["wallets", "Destination", "wallet"],
+    ["split-rules", "Split Rules", "rules"]
   ];
+  const page = document.body.dataset.page;
+  const currentPrimary = page === "beneficiaries" ? "wallets" : page;
   const sidebar = byId("sidebar");
   const brand = sidebar.querySelector(".brand");
   brand.prepend(icon("brand"));
   const nav = element("nav");
+  nav.className = "primary-nav";
   nav.setAttribute("aria-label", "Workspace");
   for (const [slug, title, symbol] of links) {
     const link = element("a", title);
     link.href = "/pages/" + slug + ".html";
-    if (slug === "notifications" && state.unreadNotifications) {
-      link.textContent += " (" + state.unreadNotifications + ")";
-      link.setAttribute("aria-label", title + ", " + state.unreadNotifications + " unread");
-    }
-    if (slug === document.body.dataset.page) link.setAttribute("aria-current", "page");
+    if (slug === currentPrimary) link.setAttribute("aria-current", "page");
     link.prepend(icon(symbol));
     nav.append(link);
   }
-  brand.after(nav);
+  const actions = element("div");
+  actions.className = "nav-actions";
+  const search = element("a");
+  search.className = "nav-action";
+  search.href = "/pages/transactions.html";
+  search.setAttribute("aria-label", "Search transactions");
+  search.append(icon("search"));
+  const bell = element("a");
+  bell.className = "nav-action";
+  bell.href = "/pages/notifications.html";
+  bell.setAttribute("aria-label", state.unreadNotifications
+    ? "Notifications, " + state.unreadNotifications + " unread" : "Notifications");
+  bell.append(icon("bell"));
+  if (state.unreadNotifications) {
+    const count = element("span", String(state.unreadNotifications));
+    count.className = "nav-count";
+    bell.append(count);
+  }
+  if (page === "notifications") bell.setAttribute("aria-current", "page");
+  const profile = element("a");
+  profile.className = "nav-profile";
+  profile.href = "/pages/settings.html";
+  profile.setAttribute("aria-label", "Profile and settings");
+  const avatar = element("span");
+  avatar.className = "nav-avatar";
+  avatar.append(icon("avatar"));
+  const firstName = state.profile.firstName || state.user.name.trim().split(/\s+/)[0] || "Profile";
+  profile.append(avatar, element("span", firstName));
+  if (["settings", "kyc"].includes(page)) profile.setAttribute("aria-current", "page");
+  actions.append(search, bell, profile);
+  brand.after(nav, actions);
   const dock = document.querySelector(".home-dock");
   if (dock) {
     for (const [slug, title, symbol] of links.filter(([page]) =>
       ["dashboard", "transactions", "wallets", "split-rules"].includes(page))) {
-      const link = element("a", slug === "wallets" ? "Destination" : title);
+      const link = element("a", title);
       link.href = "/pages/" + slug + ".html";
       link.prepend(icon(symbol));
-      if (slug === document.body.dataset.page || (slug === "wallets" && document.body.dataset.page === "beneficiaries")) {
+      if (slug === currentPrimary) {
         link.setAttribute("aria-current", "page");
       }
       dock.append(link);
+    }
+  }
+  const pageNames = {
+    transactions: "Transactions", wallets: "Destinations", beneficiaries: "Destinations",
+    "split-rules": "Split Rules", kyc: "Complete KYC", notifications: "Notifications", settings: "Profile"
+  };
+  const main = byId("main");
+  if (main && pageNames[page] && !main.querySelector(".breadcrumb")) {
+    const crumb = element("nav");
+    crumb.className = "breadcrumb";
+    crumb.setAttribute("aria-label", "Breadcrumb");
+    const home = element("a", "Dashboard");
+    home.href = "/pages/dashboard.html";
+    const separator = element("span", "/");
+    separator.setAttribute("aria-hidden", "true");
+    crumb.append(home, separator, element("span", pageNames[page]));
+    const anchor = main.querySelector(".page-head") || main.querySelector("h1");
+    if (anchor) anchor.after(crumb);
+    else {
+      const notice = byId("feedback");
+      if (notice) notice.after(crumb);
+      else main.prepend(crumb);
     }
   }
   if (byId("wallet-mode")) byId("wallet-mode").textContent = { demo: "Demo funds", paystack: "Paystack Test Mode" }[state.salary.provider] || "";
