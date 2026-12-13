@@ -54,6 +54,11 @@ a:focus-visible { outline: 3px solid #86d5ff; outline-offset: 4px; }
 .site-brand svg { flex: none; }
 .landing-nav,
 .site-actions { display: none; }
+.landing-nav,
+.site-actions,
+.landing-nav a,
+.site-actions a,
+.phone-links a { pointer-events: auto; }
 
 html[data-view="landing"] .site-header {
   display: grid;
