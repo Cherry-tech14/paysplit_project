@@ -36,6 +36,8 @@ class Settings:
     smtp_username: str = "emailapikey"
     smtp_password: str = field(default="", repr=False)
     smtp_security: str = ""
+    zeptomail_api_token: str = field(default="", repr=False)
+    zeptomail_api_url: str = "https://api.zeptomail.com/v1.1/email"
     ninja_configured: bool = False
     didit_key: str = field(default="", repr=False)
     didit_workflow: str = ""
@@ -87,6 +89,9 @@ class Settings:
                            or os.environ.get("ZEPTOMAIL_SMTP_PASSWORD", "").strip()
                            or os.environ.get("SMTP_PASS", "").strip()),
             smtp_security=os.environ.get("SMTP_SECURITY", "").strip().lower(),
+            zeptomail_api_token=os.environ.get("ZEPTOMAIL_API_TOKEN", "").strip(),
+            zeptomail_api_url=(os.environ.get("ZEPTOMAIL_API_URL", "").strip()
+                               or "https://api.zeptomail.com/v1.1/email"),
             ninja_configured=bool(os.environ.get("NINJA_API_KEY", "").strip()),
             didit_key=os.environ.get("DIDIT_SANDBOX_API_KEY", "").strip(),
             didit_workflow=os.environ.get("DIDIT_SANDBOX_WORKFLOW_ID", "").strip(),
@@ -159,5 +164,6 @@ class Settings:
             "payments": f"{self.payment_provider}-test" if self.payment_provider in {"paystack", "hepaid"} else "demo",
             "kyc": self.kyc_mode,
             "receipts": bool((self.smtp_host and self.smtp_username and self.smtp_password and self.email_from)
+                             or (self.zeptomail_api_token and self.email_from)
                              or (self.resend_key and self.email_from)),
         }

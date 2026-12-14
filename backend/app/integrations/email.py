@@ -1,8 +1,11 @@
-from . import resend, smtp
+import logging
+
+from ..validation import AppError
+from . import resend, smtp, zeptomail
 
 
 def configured(settings):
-    return smtp.configured(settings) or resend.configured(settings)
+    return smtp.configured(settings) or zeptomail.configured(settings) or resend.configured(settings)
 
 
 def configuration_error(settings):
@@ -17,11 +20,25 @@ def configuration_error(settings):
 
 def send_email(settings, recipient, subject, message, idempotency_key):
     if smtp.configured(settings):
-        return smtp.send_email(settings, recipient, subject, message, idempotency_key)
+        try:
+            return smtp.send_email(settings, recipient, subject, message, idempotency_key)
+        except AppError as error:
+            if error.code != "smtp_connect_failed" or not zeptomail.configured(settings):
+                raise
+            logging.warning("SMTP connection failed; retrying delivery through the ZeptoMail HTTPS API")
+    if zeptomail.configured(settings):
+        return zeptomail.send_email(settings, recipient, subject, message, idempotency_key)
     return resend.send_email(settings, recipient, subject, message, idempotency_key)
 
 
 def send_receipt(settings, recipient, subject, message, split_id):
     if smtp.configured(settings):
-        return smtp.send_receipt(settings, recipient, subject, message, split_id)
+        try:
+            return smtp.send_receipt(settings, recipient, subject, message, split_id)
+        except AppError as error:
+            if error.code != "smtp_connect_failed" or not zeptomail.configured(settings):
+                raise
+            logging.warning("SMTP connection failed; retrying receipt through the ZeptoMail HTTPS API")
+    if zeptomail.configured(settings):
+        return zeptomail.send_receipt(settings, recipient, subject, message, split_id)
     return resend.send_receipt(settings, recipient, subject, message, split_id)

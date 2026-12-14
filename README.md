@@ -150,6 +150,8 @@ HePaid's test API is the only deployed environment. Its virtual-account endpoint
 
 For ZeptoMail, set `SMTP_HOST=smtp.zeptomail.com`, `SMTP_PORT=465`, `SMTP_SECURITY=ssl`, `SMTP_USERNAME=emailapikey`, `SMTP_PASSWORD` and `EMAIL_FROM` on the verified `talentnation.ai` domain. Use port `587` with `SMTP_SECURITY=starttls` if your host requires STARTTLS. Set `AUTH_PROVIDER=local` so account confirmation links are generated and delivered by PaySplit through this SMTP account. When SMTP is configured, it takes precedence over Resend. Supabase mode additionally needs the same SMTP details and the clickable `.ConfirmationURL` template in the Supabase dashboard.
 
+Render Free blocks outbound SMTP ports, so PaySplit automatically retries confirmation and receipt emails through ZeptoMail's HTTPS API when the SMTP connection fails. The HTTPS fallback reuses `SMTP_PASSWORD` as the Send Mail Token; set `ZEPTOMAIL_API_TOKEN` only when the API token is different. Do not fall back to Resend or Supabase Auth for this error. If the API rejects the request, check that `EMAIL_FROM` uses the verified domain and that `SMTP_PASSWORD` is still a valid ZeptoMail Send Mail Token.
+
 ### Test beneficiary payouts
 
 1. Under **Beneficiaries**, choose the test bank and enter an account number. Review the account name returned by the configured provider and confirm it before saving. Use **Change bank details** to revalidate an earlier Beneficiary. Changing payment details pauses its rule until the member reviews and activates it again.

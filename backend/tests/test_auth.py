@@ -15,6 +15,7 @@ from backend.app.integrations import email as email_delivery
 from backend.app.integrations.http_client import ProviderRejection
 from backend.app.main import dispatch
 from backend.app.models.user import SESSION_LIFETIME
+from backend.app.validation import AppError
 from backend.tests.support import ApiCase
 
 
@@ -51,6 +52,49 @@ class AuthTests(ApiCase):
         self.assertTrue(server.send_message.called)
         with connect(self.settings.database) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM users WHERE email = ?", (fields["email"],)).fetchone()[0], 1)
+
+    def test_registration_falls_back_to_zeptomail_https_when_smtp_is_blocked(self):
+        self.settings = replace(
+            self.settings, legacy_demo=False, smtp_password="fixture",
+            email_from="PaySplit <no-reply@talentnation.ai>", public_url="https://pay.example.test",
+        )
+        fields = {
+            "firstName": "Test", "lastName": "Member", "email": "https@example.test",
+            "password": "test-password-123", "confirmPassword": "test-password-123",
+        }
+        with patch("backend.app.integrations.smtp.smtplib.SMTP_SSL") as smtp_ssl, \
+                patch("backend.app.integrations.zeptomail.request_json") as request_json:
+            smtp_ssl.side_effect = ConnectionRefusedError("outbound SMTP is blocked")
+            request_json.return_value = {"request_id": "zeptomail-request-1"}
+            self.assertEqual(self.post("/api/register", fields, 200), {"confirmationRequired": True})
+
+        url, headers, payload = request_json.call_args.args
+        self.assertEqual(url, "https://api.zeptomail.com/v1.1/email")
+        self.assertEqual(headers, {"Authorization": "Zoho-enczapikey fixture"})
+        self.assertEqual(payload["from"], {"address": "no-reply@talentnation.ai", "name": "PaySplit"})
+        self.assertEqual(payload["to"], [{"email_address": {"address": fields["email"], "name": ""}}])
+        link = re.search(r"https://pay\.example\.test/pages/login\.html#verify-email=([A-Za-z0-9_-]+)",
+                         payload["textbody"])
+        self.assertIsNotNone(link)
+        self.assertIn('href="' + link.group(0) + '"', payload["htmlbody"])
+
+    def test_zeptomail_https_failure_rolls_back_registration(self):
+        self.settings = replace(
+            self.settings, legacy_demo=False, smtp_password="fixture",
+            email_from="PaySplit <no-reply@talentnation.ai>", public_url="https://pay.example.test",
+        )
+        fields = {
+            "firstName": "Test", "lastName": "Member", "email": "https-fail@example.test",
+            "password": "test-password-123", "confirmPassword": "test-password-123",
+        }
+        with patch("backend.app.integrations.smtp.smtplib.SMTP_SSL") as smtp_ssl, \
+                patch("backend.app.integrations.zeptomail.request_json") as request_json:
+            smtp_ssl.side_effect = ConnectionRefusedError("outbound SMTP is blocked")
+            request_json.side_effect = AppError(502, "provider unavailable")
+            result = self.post("/api/register", fields, 502)
+        self.assertEqual(result["code"], "zeptomail_unreachable")
+        with connect(self.settings.database) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM users").fetchone()[0], 0)
 
     @patch("backend.app.integrations.smtp.smtplib.SMTP_SSL")
     def test_local_registration_sends_a_clickable_confirmation_link(self, smtp_ssl):
