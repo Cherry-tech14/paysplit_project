@@ -3,6 +3,7 @@ import hmac
 import json
 import os
 import re
+import smtplib
 from dataclasses import replace
 from io import BytesIO
 from urllib.parse import urlencode
@@ -10,8 +11,8 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 
 from backend.app.database import connect
-from backend.app.integrations.http_client import ProviderRejection
 from backend.app.integrations import email as email_delivery
+from backend.app.integrations.http_client import ProviderRejection
 from backend.app.main import dispatch
 from backend.app.models.user import SESSION_LIFETIME
 from backend.tests.support import ApiCase
@@ -26,6 +27,30 @@ class AuthTests(ApiCase):
         self.assertEqual(settings.smtp_username, "emailapikey")
         self.assertEqual(settings.email_from, "PaySplit <no-reply@talentnation.ai>")
         self.assertTrue(email_delivery.configured(settings))
+
+    @patch("backend.app.integrations.smtp.smtplib.SMTP_SSL")
+    def test_failed_confirmation_email_rolls_back_and_can_be_retried(self, smtp_ssl):
+        self.settings = replace(
+            self.settings, legacy_demo=False, supabase_url="https://hosted.example.test",
+            supabase_key="hosted-key", smtp_password="fixture", public_url="https://pay.example.test",
+        )
+        fields = {
+            "firstName": "Test", "lastName": "Member", "email": "retry@example.test",
+            "password": "test-password-123", "confirmPassword": "test-password-123",
+        }
+        server = smtp_ssl.return_value
+        server.login.side_effect = smtplib.SMTPAuthenticationError(535, b"invalid credentials")
+        result = self.post("/api/register", fields, 502)
+        self.assertEqual(result["code"], "smtp_auth_failed")
+        self.assertIn("SMTP_USERNAME", result["error"])
+        with connect(self.settings.database) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM users").fetchone()[0], 0)
+
+        server.login.side_effect = None
+        self.assertEqual(self.post("/api/register", fields, 200), {"confirmationRequired": True})
+        self.assertTrue(server.send_message.called)
+        with connect(self.settings.database) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM users WHERE email = ?", (fields["email"],)).fetchone()[0], 1)
 
     @patch("backend.app.integrations.smtp.smtplib.SMTP_SSL")
     def test_local_registration_sends_a_clickable_confirmation_link(self, smtp_ssl):

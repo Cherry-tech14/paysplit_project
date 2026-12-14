@@ -83,9 +83,9 @@ class Settings:
             smtp_host=os.environ.get("SMTP_HOST", "").strip() or "smtp.zeptomail.com",
             smtp_port=int(os.environ.get("SMTP_PORT", "465")),
             smtp_username=os.environ.get("SMTP_USERNAME", "").strip() or "emailapikey",
-            smtp_password=(os.environ.get("SMTP_PASSWORD", "")
-                           or os.environ.get("ZEPTOMAIL_SMTP_PASSWORD", "")
-                           or os.environ.get("SMTP_PASS", "")),
+            smtp_password=(os.environ.get("SMTP_PASSWORD", "").strip()
+                           or os.environ.get("ZEPTOMAIL_SMTP_PASSWORD", "").strip()
+                           or os.environ.get("SMTP_PASS", "").strip()),
             smtp_security=os.environ.get("SMTP_SECURITY", "").strip().lower(),
             ninja_configured=bool(os.environ.get("NINJA_API_KEY", "").strip()),
             didit_key=os.environ.get("DIDIT_SANDBOX_API_KEY", "").strip(),

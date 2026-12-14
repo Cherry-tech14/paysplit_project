@@ -115,24 +115,38 @@ def authenticate(req, registering):
                     notification_service.welcome(req.db, account["id"], req.settings)
             return start_account_session(req.db, account, registering, req.settings)
     pending = None
+    created = False
     with transaction(req.db):
         account = user.by_email(req.db, email)
         if registering:
             if account:
-                raise AppError(409, "An account with that email already exists.")
+                retryable = (not account["email_verified"] and account["role"] == "member"
+                             and password_matches(password, account["password_hash"]))
+                if not retryable:
+                    raise AppError(409, "An account with that email already exists.")
             email_problem = email_delivery.configuration_error(req.settings) if named and req.settings.kyc_mode != "demo" else ""
             if email_problem:
                 raise AppError(503, email_problem, "email_not_configured")
-            account = user.create(req.db, name, email, password_hash(password), first_name=first, last_name=last,
-                                  verified=not named)
-            if named:
-                audit.record(req.db, account["id"], "registered")
+            if not account:
+                account = user.create(req.db, name, email, password_hash(password), first_name=first, last_name=last,
+                                      verified=not named)
+                created = True
+                if named:
+                    audit.record(req.db, account["id"], "registered")
         elif not account or account["role"] != "member" or not password_matches(password, account["password_hash"]):
             raise AppError(401, "Email or password is incorrect.")
         if account["email_verified"]:
             return start_account_session(req.db, account, registering, req.settings)
         pending = account
-    return 200, email_pending(req, pending, send=registering)
+    try:
+        return 200, email_pending(req, pending, send=registering)
+    except AppError:
+        with transaction(req.db):
+            if created:
+                req.db.execute("DELETE FROM users WHERE id = ? AND email_verified = 0", (pending["id"],))
+            else:
+                req.db.execute("DELETE FROM auth_challenges WHERE user_id = ? AND purpose = 'email'", (pending["id"],))
+        raise
 
 
 def register(req):
