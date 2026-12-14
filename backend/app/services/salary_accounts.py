@@ -4,7 +4,7 @@ from calendar import monthrange
 from datetime import datetime, timedelta, timezone
 
 from ..database import transaction
-from ..integrations import gateway, paystack
+from ..integrations import gateway, hepaid, paystack
 from ..models import audit, ledger
 from ..models.transaction import split_id_for_cycle
 from ..validation import AppError, major_units, timestamp
@@ -212,6 +212,31 @@ def receive(db, settings, reference):
     customer, number, amount, paid_at, fee = gateway.for_salary(settings).verify_salary(settings, reference)
     with transaction(db):
         confirm_deposit(db, provider, customer, number, amount, reference, paid_at, fee_minor=fee)
+
+
+def sync_hepaid(db, settings, uid):
+    account = account_for(db, uid)
+    if not account or (account["integration"] or account["provider"]) != "hepaid":
+        raise AppError(400, "This account does not use HePaid salary collection.")
+    if not account["account_number"] or not account["provider_account_id"]:
+        raise AppError(400, "Set up your HePaid salary account before checking for salary.")
+    items = hepaid.virtual_account_transactions(settings, "paysplit-salary-" + uid)
+    recorded = []
+    with transaction(db):
+        for item in items:
+            if (not isinstance(item, dict) or item.get("status") != "Succeeded"
+                    or item.get("currency") != "NGN" or item.get("virtualAccountId") != account["provider_account_id"]
+                    or not isinstance(item.get("reference"), str) or not item["reference"]
+                    or type(item.get("amountPaid")) is not int or not 0 < item["amountPaid"] <= 10_000_000_000):
+                continue
+            fee = item.get("fee")
+            created, payment = record_payin(
+                db, account, item["amountPaid"], item["reference"], item.get("paidAt") or item.get("createdAt"),
+                fee_minor=fee if type(fee) is int and 0 <= fee <= item["amountPaid"] else None,
+            )
+            if created:
+                recorded.append(payment_details(payment))
+    return {"checked": len(items), "recorded": recorded, "recordedCount": len(recorded)}
 
 
 def confirm_deposit(db, provider, customer, number, amount, reference, paid_at, *, fee_minor=None):

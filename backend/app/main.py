@@ -30,7 +30,8 @@ from .validation import AppError
 PUBLIC = {("POST", path) for path in ("/api/register", "/api/login", "/api/resend-confirmation", "/api/confirm-email",
                                      "/api/admin/login", "/api/admin/password-reset", "/api/admin/password-reset/confirm")}
 RATE_LIMITED = PUBLIC | {("POST", "/api/kyc/start"), ("POST", "/api/payments/checkout"),
-                         ("POST", "/api/salary/account"), ("POST", "/api/beneficiaries/resolve")}
+                         ("POST", "/api/salary/account"), ("POST", "/api/salary/sync"),
+                         ("POST", "/api/beneficiaries/resolve")}
 ASSETS = {
     "/": "index.html",
     "/css/style.css": "styles.css",

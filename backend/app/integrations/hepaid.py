@@ -10,6 +10,7 @@ from ..validation import AppError
 
 
 BASE_URL = "https://hepaid-be-dev-14573850302.europe-west1.run.app/v1"
+MIN_CHECKOUT_MINOR = 2_000
 TRANSFER_STATUSES = {"Pending", "Processing", "Succeeded", "Failed", "Reversed"}
 
 
@@ -81,6 +82,8 @@ def valid_https(url):
 
 
 def checkout(settings, email, amount_minor, reference):
+    if amount_minor < MIN_CHECKOUT_MINOR:
+        raise AppError(400, "Enter a pay-in amount of at least ₦20.00.")
     payload = {
         "reference": reference,
         "amount": amount_minor,
@@ -126,6 +129,18 @@ def verify_salary(settings, reference):
     fee = data.get("fee")
     return (data["virtualAccountId"], None, data["amountPaid"], data.get("paidAt") or data.get("createdAt"),
             fee if type(fee) is int and 0 <= fee <= data["amountPaid"] else None)
+
+
+def virtual_account_transactions(settings, reference, *, page=1, page_size=100):
+    query = urlencode({"page": page, "pageSize": page_size})
+    data = request_data(
+        settings,
+        "/virtual-accounts/" + quote(reference, safe="") + "/transactions?" + query,
+    )
+    items = data.get("items")
+    if not isinstance(items, list):
+        raise AppError(502, "HePaid returned an invalid salary transaction list.")
+    return items
 
 
 def dedicated_account(settings, member, uid):

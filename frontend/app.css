@@ -540,6 +540,8 @@ input,select,textarea { font-weight: 400; font-size: 1rem; }
   }
   .sidebar nav.primary-nav { display: none; }
   .nav-actions { gap: .3rem; }
+  .nav-actions .theme-toggle { inline-size: 2.18rem; padding: .2rem; justify-content: center; }
+  .nav-actions .theme-toggle [data-theme-label] { display: none; }
   .nav-profile { padding: .15rem; }
   .shell main { padding: 1rem 1rem calc(7rem + env(safe-area-inset-bottom, 0px)); }
   .home-dashboard .shell main { padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px)); }
@@ -1083,6 +1085,21 @@ body.app-auth::after {
 .auth-column footer a { color: var(--muted); }
 .auth-column footer .theme-toggle { min-height: 1.7rem; padding: .1rem .45rem; border-radius: .4rem; font-size: .62rem; }
 .auth-column #feedback:not(:empty) { order: 4; margin: .85rem 0 0; font-size: .75rem; }
+:root[data-theme="dark"] .auth-column {
+  --ink: #edf4f8;
+  --muted: #b4c0c7;
+  --paper: #1b2329;
+  --canvas: #11181d;
+  --line: #36424a;
+  --input-border: #52616c;
+  background: var(--paper);
+}
+:root[data-theme="dark"] .auth-stage label { color: var(--muted); }
+:root[data-theme="dark"] .auth-stage input:not([type="checkbox"]),
+:root[data-theme="dark"] .auth-stage select { color: var(--ink); background: var(--paper); }
+:root[data-theme="dark"] .auth-modal-logo,
+:root[data-theme="dark"] .auth-stage .password-field button,
+:root[data-theme="dark"] .auth-close { color: var(--muted); }
 @media (max-width: 720px) {
   body.app-auth::before { inset: 24% -20% 8% 30%; opacity: .18; }
   .auth-stage-layout { padding: 1rem; }

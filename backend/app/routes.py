@@ -49,6 +49,10 @@ def run_now(req):
     return 200, salary_accounts.run_now(req)
 
 
+def sync_salary(req):
+    return 200, salary_accounts.sync_hepaid(req.db, req.settings, req.uid)
+
+
 def review_split(req):
     return 200, salary_accounts.review(req)
 
@@ -360,6 +364,7 @@ ROUTES = {
     ("GET", "/api/me"): profile,
     ("PATCH", "/api/profile"): update_profile,
     ("POST", "/api/salary/account"): open_salary_account,
+    ("POST", "/api/salary/sync"): sync_salary,
     ("POST", "/api/salary/run"): run_now,
     ("POST", "/api/salary/review"): review_split,
     ("GET", "/api/splits"): split_history,

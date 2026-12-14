@@ -103,6 +103,25 @@ export function showSalary(state) {
     byId("salary-account-name").textContent = account.accountName;
     byId("salary-detail-actions").hidden = false;
     setSalarySharing(account, byId("copy-salary"), byId("share-salary"));
+    const sync = byId("sync-salary");
+    sync.hidden = account.provider !== "hepaid";
+    sync.onclick = async () => {
+      sync.disabled = true;
+      sync.textContent = "Checking…";
+      try {
+        const result = await api("/salary/sync", "POST");
+        if (result.recordedCount) {
+          afterSave(result.recordedCount + (result.recordedCount === 1 ? " salary payment" : " salary payments") + " found.");
+        } else {
+          feedback("No new confirmed HePaid salary was found.");
+        }
+      } catch (error) {
+        feedback(error.message, true);
+      } finally {
+        sync.disabled = false;
+        sync.textContent = "Check for salary";
+      }
+    };
     if (!state.kyc) {
       action.textContent = "Resume verification to unlock financial actions";
       action.href = "/pages/kyc.html";

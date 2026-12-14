@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import re
 from dataclasses import replace
 from io import BytesIO
 from urllib.parse import urlencode
@@ -15,6 +16,34 @@ from backend.tests.support import ApiCase
 
 
 class AuthTests(ApiCase):
+    @patch("backend.app.integrations.smtp.smtplib.SMTP_SSL")
+    def test_local_registration_sends_a_clickable_confirmation_link(self, smtp_ssl):
+        self.settings = replace(
+            self.settings, configured_auth_provider="local", legacy_demo=False,
+            supabase_url="https://hosted.example.test", supabase_key="hosted-key",
+            smtp_host="smtp.zeptomail.com", smtp_port=465, smtp_security="ssl",
+            smtp_username="emailapikey", smtp_password="fixture",
+            email_from="PaySplit <no-reply@talentnation.ai>", public_url="https://pay.example.test",
+        )
+        self.assertEqual(self.settings.public_features()["auth"], "local")
+        fields = {
+            "firstName": "Test", "lastName": "Member", "email": "tester@example.test",
+            "password": "test-password-123", "confirmPassword": "test-password-123",
+        }
+        self.assertEqual(self.post("/api/register", fields, 200), {"confirmationRequired": True})
+        server = smtp_ssl.return_value
+        message = server.send_message.call_args.args[0]
+        plain = message.get_body(preferencelist=("plain",)).get_content()
+        rich = message.get_body(preferencelist=("html",)).get_content()
+        match = re.search(r"https://pay\.example\.test/pages/login\.html#verify-email=([A-Za-z0-9_-]+)", plain)
+        self.assertIsNotNone(match)
+        self.assertIn('href="' + match.group(0) + '"', rich)
+        self.post("/api/confirm-email", {"token": match.group(1)}, 200)
+        self.token = self.post("/api/login", {
+            "email": fields["email"], "password": fields["password"],
+        }, 200)["token"]
+        self.assertEqual(self.state()["user"]["email"], fields["email"])
+
     def test_sessions_expire_and_signing_in_replaces_expired_access(self):
         with patch("backend.app.models.user.time.time", return_value=1_800_000_000) as clock:
             self.register()

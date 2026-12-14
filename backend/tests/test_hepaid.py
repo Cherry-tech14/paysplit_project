@@ -17,6 +17,34 @@ class HePaidTests(ApiCase):
         return replace(self.settings, hepaid_key="hp_test_sk_fixture", **changes)
 
     @patch("backend.app.integrations.hepaid.request_json")
+    def test_hepaid_checkout_rejects_amounts_below_twenty_naira(self, remote):
+        self.register()
+        self.settings = self.hepaid_settings(configured_payment_provider="hepaid")
+
+        status, result = self.call("POST", "/api/payments/checkout", {"amount": 19.99})
+        self.assertEqual(status, 400)
+        self.assertIn("₦20.00", result["error"])
+        remote.assert_not_called()
+        with connect(self.settings.database) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM checkout_intents").fetchone()[0], 0)
+
+    @patch("backend.app.integrations.hepaid.request_json")
+    def test_hepaid_checkout_accepts_the_twenty_naira_minimum(self, remote):
+        self.register()
+        self.settings = self.hepaid_settings(configured_payment_provider="hepaid")
+
+        def checkout(url, headers, payload):
+            self.assertEqual(payload["amount"], 2_000)
+            return {"success": True, "data": {
+                "reference": payload["reference"], "status": "Pending",
+                "checkoutUrl": "https://hepaid-checkout-dev.example.run.app/pay/checkout_1",
+            }}
+
+        remote.side_effect = checkout
+        result = self.post("/api/payments/checkout", {"amount": 20})
+        self.assertEqual(result["url"], "https://hepaid-checkout-dev.example.run.app/pay/checkout_1")
+
+    @patch("backend.app.integrations.hepaid.request_json")
     def test_hepaid_checkout_and_verification_keep_the_existing_api(self, remote):
         self.register()
         self.settings = self.hepaid_settings(configured_payment_provider="hepaid")
@@ -111,6 +139,54 @@ class HePaidTests(ApiCase):
         self.assertEqual(state["salary"]["provider"], "hepaid")
         self.assertEqual(state["salary"]["payments"][0]["provider"], "hepaid")
         self.assertEqual(state["balance"], 1000)
+
+    @patch("backend.app.integrations.hepaid.request_json")
+    def test_hepaid_salary_can_be_reconciled_without_a_webhook_secret(self, remote):
+        uid = self.register()
+        self.settings = self.hepaid_settings(configured_payment_provider="hepaid", configured_salary_provider="hepaid",
+                                             hepaid_identity_number="22222222222")
+        self.call("PATCH", "/api/profile", {"firstName": "Test", "lastName": "Member", "country": "NG",
+                                            "phone": "08012345678"})
+        self.post("/api/kyc/demo-verify", expected=200)
+        virtual_account = {
+            "id": "va_fixture", "status": "Active", "currency": "NGN",
+            "customer": {"id": "customer_fixture", "email": "tester@example.test", "externalId": uid},
+            "accounts": [{"accountNumber": "1234567890", "accountName": "Test Member", "bankName": "Test Bank"}],
+        }
+        credits = [
+            {
+                "reference": "VA-TRANSFER-1", "source": "VirtualAccount", "status": "Succeeded",
+                "currency": "NGN", "amountPaid": 100_000, "virtualAccountId": "va_fixture", "fee": 0,
+                "paidAt": "2026-12-14T10:00:00+00:00",
+            },
+            {
+                "reference": "VA-TRANSFER-PENDING", "source": "VirtualAccount", "status": "Pending",
+                "currency": "NGN", "amountPaid": 0, "virtualAccountId": "va_fixture", "fee": 0,
+                "paidAt": None,
+            },
+        ]
+
+        def provider(url, headers, payload):
+            if url.endswith("/v1/virtual-accounts"):
+                return {"success": True, "data": virtual_account}
+            self.assertIn("/virtual-accounts/paysplit-salary-" + uid + "/transactions?", url)
+            self.assertIn("page=1", url)
+            self.assertIn("pageSize=100", url)
+            return {"success": True, "data": {"items": credits, "page": 1, "pageSize": 100, "totalCount": 2}}
+
+        remote.side_effect = provider
+        self.post("/api/salary/account")
+        result = self.post("/api/salary/sync", {}, expected=200)
+        self.assertEqual(result["checked"], 2)
+        self.assertEqual(result["recordedCount"], 1)
+        self.assertEqual(result["recorded"][0]["reference"], "VA-TRANSFER-1")
+        state = self.state()
+        self.assertEqual(state["balance"], 1000)
+        self.assertEqual(state["salary"]["payments"][0]["provider"], "hepaid")
+
+        repeated = self.post("/api/salary/sync", {}, expected=200)
+        self.assertEqual(repeated["recordedCount"], 0)
+        self.assertEqual(self.state()["balance"], 1000)
 
     @patch("backend.app.integrations.hepaid.request_json")
     def test_hepaid_transfer_uses_full_bank_details_and_normalizes_status(self, remote):

@@ -11,6 +11,7 @@ FRONTEND = BACKEND.parent / "frontend"
 class Settings:
     database: Path
     port: int = 3000
+    configured_auth_provider: str = ""
     supabase_url: str = ""
     supabase_key: str = field(default="", repr=False)
     paystack_key: str = field(default="", repr=False)
@@ -54,6 +55,7 @@ class Settings:
         return cls(
             database=Path(os.environ.get("PAYSplit_DB", BACKEND / "paysplit.sqlite3")),
             port=int(os.environ.get("PORT", "3000")),
+            configured_auth_provider=os.environ.get("AUTH_PROVIDER", "").strip().lower(),
             supabase_url=os.environ.get("SUPABASE_URL", "").rstrip("/"),
             supabase_key=os.environ.get("SUPABASE_ANON_KEY", ""),
             paystack_key=os.environ.get("PAYSTACK_TEST_SECRET_KEY", ""),
@@ -138,9 +140,15 @@ class Settings:
             return "unconfigured"
         return "demo"
 
+    @property
+    def auth_provider(self):
+        if self.configured_auth_provider in {"local", "supabase"}:
+            return self.configured_auth_provider
+        return "supabase" if self.supabase_url or self.supabase_key else "local"
+
     def public_features(self):
         return {
-            "auth": "supabase" if self.supabase_url or self.supabase_key else "local",
+            "auth": self.auth_provider,
             "payments": f"{self.payment_provider}-test" if self.payment_provider in {"paystack", "hepaid"} else "demo",
             "kyc": self.kyc_mode,
             "receipts": bool((self.smtp_host and self.smtp_username and self.smtp_password and self.email_from)

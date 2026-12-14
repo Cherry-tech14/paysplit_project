@@ -64,7 +64,7 @@ python3 -m backend.app.tasks.scheduled_splits --pending
 
 The Python standard library serves the pages and API in one process. SQLite provides write transactions and unique indexes for balances and pay cycles. Native HTML, CSS, and JavaScript keep the browser app runnable without a build step. The API handlers share one route table and one validation module. [Frontend](frontend/) · [Backend](backend/app/) · [OpenAPI contract](openapi.yaml)
 
-Supabase handles password authentication and email confirmation. Didit Test Mode offers Nigerian NIN or BVN lookup and camera liveness in one hosted workflow. PaySplit can retrieve both decisions from its backend, including on localhost. HePaid is the primary NGN test gateway for hosted checkout, virtual salary accounts, and bank payouts; Paystack remains available as a fallback. ZeptoMail SMTP handles account links, receipts, and alerts when configured, with Resend as the fallback. Choose durable storage for the SQLite database when hosting PaySplit.
+PaySplit uses its own password authentication and SMTP confirmation links by default. Supabase Auth remains available with `AUTH_PROVIDER=supabase` when its SMTP and email templates are configured. Didit Test Mode offers Nigerian NIN or BVN lookup and camera liveness in one hosted workflow. PaySplit can retrieve both decisions from its backend, including on localhost. HePaid is the primary NGN test gateway for hosted checkout, virtual salary accounts, and bank payouts; Paystack remains available as a fallback. ZeptoMail SMTP handles account links, receipts, and alerts when configured, with Resend as the fallback. Choose durable storage for the SQLite database when hosting PaySplit.
 
 ## Configure a provider sandbox
 
@@ -79,7 +79,8 @@ python3 backend/app/main.py
 
 | Adapter | What is wired |
 | --- | --- |
-| Supabase Auth | Registration, confirmation email resends, and password sign-in. |
+| PaySplit local auth | Registration, SMTP confirmation links, resends, and password sign-in. |
+| Supabase Auth | Optional hosted auth when `AUTH_PROVIDER=supabase`; requires matching Supabase SMTP and template settings. |
 | Didit Test Mode | Hosted Nigerian ID lookup and camera liveness. The backend retrieves the user's decision from Didit when they refresh or run a split. |
 | Dojah (existing integration) | A widget configured for Nigerian government data and liveness can report both results to `/api/kyc/webhook`. This requires `DOJAH_APP_ID`, `DOJAH_PUBLIC_KEY`, `DOJAH_WIDGET_ID` and the subscription's `DOJAH_WEBHOOK_SECRET`. |
 | HePaid | Hosted NGN checkout, virtual salary accounts, verified bank transfers, and signed webhooks in Test mode. |
@@ -109,7 +110,9 @@ Additional approved Didit onboarding workflows can be registered in `PAYSplit_KY
 
 A Ninja key alone shows **Verification setup needed**. Connecting Ninja as the ID source requires its public sandbox API documentation. The Didit workflow above works independently of Ninja.
 
-### If a Supabase confirmation email is missing
+### If a Supabase confirmation email is missing (optional Supabase mode)
+
+Skip this section when `AUTH_PROVIDER=local`; PaySplit sends and verifies its own confirmation links in that mode.
 
 Enable email confirmations in Supabase Auth before running the hosted onboarding flow.
 
@@ -137,11 +140,15 @@ The earlier assessment APIs for simulated self-funding, test checkout, and manua
 
 ### Configure HePaid and ZeptoMail
 
-Set `HEPAID_SECRET_KEY` to the HePaid test secret key. In the HePaid console, register the webhook URL as the app's HTTPS origin followed by `/api/hepaid/webhook`, then copy its signing secret to `HEPAID_WEBHOOK_SECRET`. Keep `PAYMENT_PROVIDER`, `SALARY_PROVIDER` and `PAYOUT_PROVIDER` set to `hepaid` to use HePaid across checkout, salary accounts and payouts.
+Set `HEPAID_SECRET_KEY` to the HePaid test secret key. Keep `PAYMENT_PROVIDER`, `SALARY_PROVIDER` and `PAYOUT_PROVIDER` set to `hepaid` to use HePaid across checkout, salary accounts and payouts.
+
+The API key alone is enough to test the core money flow. Hosted checkout results are confirmed with HePaid's verify endpoint, and the dashboard's **Check for salary** action reconciles confirmed credits from the virtual-account transactions endpoint. Signed webhooks are recommended for production, but they need a console-created endpoint and `HEPAID_WEBHOOK_SECRET`; without console access, leave the secret empty and use the verification and salary-check actions.
+
+HePaid checkout amounts must be at least **₦20**. PaySplit rejects smaller amounts before calling the provider so the customer sees a clear validation message instead of a gateway failure.
 
 HePaid's test API is the only deployed environment. Its virtual-account endpoint requires a BVN or NIN. Until PaySplit captures a per-member identity number, test provisioning uses `HEPAID_TEST_IDENTITY_NUMBER`, which must contain only test data. Never use a real identity number in this setting.
 
-For ZeptoMail, set `SMTP_HOST=smtp.zeptomail.com`, `SMTP_PORT=465`, `SMTP_SECURITY=ssl`, `SMTP_USERNAME=emailapikey`, `SMTP_PASSWORD` and `EMAIL_FROM` on the verified `talentnation.ai` domain. Use port `587` with `SMTP_SECURITY=starttls` if your host requires STARTTLS. When SMTP is configured, it takes precedence over Resend. For Supabase confirmation and reset emails, also configure the same SMTP details in Supabase Auth.
+For ZeptoMail, set `SMTP_HOST=smtp.zeptomail.com`, `SMTP_PORT=465`, `SMTP_SECURITY=ssl`, `SMTP_USERNAME=emailapikey`, `SMTP_PASSWORD` and `EMAIL_FROM` on the verified `talentnation.ai` domain. Use port `587` with `SMTP_SECURITY=starttls` if your host requires STARTTLS. Set `AUTH_PROVIDER=local` so account confirmation links are generated and delivered by PaySplit through this SMTP account. When SMTP is configured, it takes precedence over Resend. Supabase mode additionally needs the same SMTP details and the clickable `.ConfirmationURL` template in the Supabase dashboard.
 
 ### Test beneficiary payouts
 
@@ -159,7 +166,7 @@ Open **Notifications** to see split results, transfer delays and refunds, provid
 
 ### Run on a host
 
-Start the app with `python3 backend/app/main.py`, set the host's `PORT`, and set `PAYSplit_DB` to a path on persistent storage. Set `PAYSplit_PUBLIC_URL` to the app’s HTTPS origin for account emails. Enter provider credentials as private environment variables on the host and register the HePaid webhook at `/api/hepaid/webhook`.
+Start the app with `python3 backend/app/main.py`, set the host's `PORT`, and set `PAYSplit_DB` to a path on persistent storage. Set `PAYSplit_PUBLIC_URL` to the app’s HTTPS origin for account emails. Enter provider credentials as private environment variables on the host. If the HePaid console is available, register its webhook at `/api/hepaid/webhook`; otherwise the API verification and salary-check fallback remains available.
 
 ## PRD v1.2 status
 

@@ -69,7 +69,19 @@ button:hover, .button:hover { filter: brightness(.93); }
 button:disabled { opacity: .6; cursor: wait; }
 .secondary { background: var(--paper); color: var(--green); border-color: var(--line); }
 .danger { background: var(--error-bg); color: var(--error-text); border-color: var(--error-text); }
-.theme-toggle { flex: none; min-height: 2.5rem; padding: .4rem .75rem; font-size: .85rem; white-space: nowrap; }
+.theme-toggle { display: inline-flex; align-items: center; gap: .38rem; flex: none; min-height: 2.5rem; padding: .4rem .75rem;
+  border: 1px solid var(--line); border-radius: .55rem; color: var(--green); background: var(--paper); font-size: .85rem; white-space: nowrap; }
+.theme-toggle svg { flex: none; }
+.theme-toggle .theme-icon-sun { display: none; }
+.theme-toggle[data-theme-state="dark"] .theme-icon-sun { display: block; }
+.theme-toggle[data-theme-state="dark"] .theme-icon-moon { display: none; }
+.nav-actions .theme-toggle,
+.topbar .theme-toggle {
+  min-height: 2.18rem; padding: .2rem .62rem; border: 1px solid var(--line); border-radius: 2rem;
+  color: var(--ink); background: var(--paper); font-size: .72rem; font-weight: 550; box-shadow: none;
+}
+.nav-actions .theme-toggle:hover,
+.topbar .theme-toggle:hover { background: var(--canvas); filter: none; }
 small, .muted, .intro { color: var(--muted); }
 .brand { display: inline-flex; align-items: center; gap: .65rem; font-weight: 750; font-size: 1.45rem; text-decoration: none; }
 .brand-mark { padding: .06rem .43rem; color: var(--on-green); background: var(--green); border-radius: .5rem; }

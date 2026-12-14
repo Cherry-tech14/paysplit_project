@@ -153,6 +153,7 @@ export function workspace(state) {
   if (["settings", "kyc"].includes(page)) profile.setAttribute("aria-current", "page");
   actions.append(search, bell, profile);
   brand.after(nav, actions);
+  window.PaySplitTheme?.mount(actions);
   const dock = document.querySelector(".home-dock");
   if (dock) {
     for (const [slug, title, symbol] of links.filter(([page]) =>
