@@ -94,16 +94,16 @@ export async function showBeneficiaries(state) {
   onForm("beneficiary-form", async (data) => {
     if (bankIssue) throw new Error(bankIssue);
     let owner;
-    if (paystack) {
+    if (bankProvider) {
       const result = await api("/beneficiaries/resolve", "POST", { account: data.account, bankCode: data.bankCode });
       owner = result.accountName;
       data.accountNameConfirmed = owner;
     }
-    if (selected || paystack) {
+    if (selected || bankProvider) {
       const review = element("div");
       const details = element("dl");
       details.append(...descriptionList([
-        ["Beneficiary", data.name], ["Bank", paystack ? banks.find((bank) => bank.code === data.bankCode)?.name : data.bank],
+        ["Beneficiary", data.name], ["Bank", bankProvider ? banks.find((bank) => bank.code === data.bankCode)?.name : data.bank],
         ["Account", "••••••" + data.account.slice(-4)], ["Account name", owner]
       ]));
       review.append(details);
