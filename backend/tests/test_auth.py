@@ -3,6 +3,7 @@ import hmac
 import json
 from dataclasses import replace
 from io import BytesIO
+from urllib.parse import urlencode
 from unittest.mock import patch
 from urllib.error import HTTPError
 
@@ -63,6 +64,10 @@ class AuthTests(ApiCase):
         fields = {"email": email, "password": "test-password-123"}
         remote.return_value = {"id": "provider-subject", "email": email}
         self.assertEqual(self.post("/api/register", fields, 200), {"confirmationRequired": True})
+        signup_url = remote.call_args.args[0]
+        self.assertTrue(signup_url.startswith("https://example.test/auth/v1/signup?"))
+        self.assertIn("redirect_to=", signup_url)
+        self.assertIn("confirmed%3D1", signup_url)
         self.assertEqual(self.call("GET", "/api/me")[0], 401)
         remote.return_value = {}
         self.post("/api/register", fields, 502)
@@ -106,12 +111,14 @@ class AuthTests(ApiCase):
     def test_resend_uses_email_only_and_does_not_disclose_account_state(self, remote):
         fields = {"email": " Tester@Example.Test "}
         self.post("/api/resend-confirmation", fields, 400)
-        self.settings = replace(self.settings, supabase_url="https://example.test", supabase_key="test")
+        self.settings = replace(self.settings, supabase_url="https://example.test", supabase_key="test",
+                                public_url="https://pay.example.test")
         self.post("/api/resend-confirmation", {"email": "bad-address"}, 400)
         remote.assert_not_called()
         remote.return_value = {}
         self.assertEqual(self.post("/api/resend-confirmation", fields, 200), {"ok": True})
-        remote.assert_called_once_with("https://example.test/auth/v1/resend", {"apikey": "test"},
+        redirect = urlencode({"redirect_to": "https://pay.example.test/pages/login.html?confirmed=1"})
+        remote.assert_called_once_with("https://example.test/auth/v1/resend?" + redirect, {"apikey": "test"},
                                        {"type": "signup", "email": "tester@example.test"})
         for code in ("user_not_found", "email_already_confirmed"):
             remote.side_effect = ProviderRejection(422, {"error_code": code})

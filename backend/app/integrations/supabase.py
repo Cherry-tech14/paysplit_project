@@ -1,3 +1,6 @@
+from urllib.parse import urlencode
+
+from ..links import confirmation_url
 from .http_client import ProviderRejection, request_json
 from ..validation import AppError
 
@@ -36,12 +39,14 @@ LEGACY_CODES = {
 }
 
 
-def call(settings, endpoint, payload):
+def call(settings, endpoint, payload, *, redirect_to=None):
     if not settings.supabase_url.startswith("https://") or not settings.supabase_key:
         raise AppError(503, "Supabase Auth needs an HTTPS project URL and an API key.")
+    url = settings.supabase_url + "/auth/v1" + endpoint
+    if redirect_to:
+        url += "?" + urlencode({"redirect_to": redirect_to})
     try:
-        return request_json(settings.supabase_url + "/auth/v1" + endpoint,
-                            {"apikey": settings.supabase_key}, payload)
+        return request_json(url, {"apikey": settings.supabase_key}, payload)
     except ProviderRejection as error:
         detail = error.detail
         code = detail.get("error_code") or detail.get("code")
@@ -68,7 +73,7 @@ def call(settings, endpoint, payload):
 
 
 def resend_confirmation(settings, email):
-    call(settings, "/resend", {"type": "signup", "email": email})
+    call(settings, "/resend", {"type": "signup", "email": email}, redirect_to=confirmation_url(settings))
 
 
 def authenticate(settings, email, password, name=None, *, profile=None):
@@ -77,7 +82,8 @@ def authenticate(settings, email, password, name=None, *, profile=None):
     if name is not None:
         endpoint = "/signup"
         payload["data"] = {"name": name, **(profile or {})}
-    response = call(settings, endpoint, payload)
+    response = call(settings, endpoint, payload,
+                    redirect_to=confirmation_url(settings) if name is not None else None)
     token = response.get("access_token")
     identity = response.get("user")
     if name is not None and not token and identity is None:

@@ -156,9 +156,10 @@ function setupRuleEditor(state, query) {
   const editing = rules.find((rule) => rule.id === query.get("edit")) || (specified && ruleFor(specified));
   const selected = specified || (editing && destinations.find((item) => editing[item.key + "Id"] === item.id));
   const choices = destinations.filter((item) => item === selected || !ruleFor(item));
-  const next = specified
+  const specifiedNext = specified
     ? (specified.key === "wallet" ? "/pages/wallets.html?id=" : "/pages/beneficiaries.html?id=") + encodeURIComponent(specified.id)
-    : editing ? ruleUrl("rule", editing.id) : rulesPage;
+    : null;
+  let next = specifiedNext || (editing ? ruleUrl("rule", editing.id) : rulesPage);
   const editor = byId("edit-rule");
   const picker = byId("destination-picker");
   const success = byId("rule-success");
@@ -181,10 +182,25 @@ function setupRuleEditor(state, query) {
   let destination = selected || null;
   const pickButton = byId("pick-destination");
   fields.destinationType.value = selected?.key || choices[0]?.key || "wallet";
-  const fixedDestination = Boolean(editing || specified);
+  const fixedDestination = Boolean(editing);
   for (const radio of fields.destinationType) {
     radio.disabled = fixedDestination;
-    radio.onchange = () => { destination = null; updateDestination(); };
+    radio.onchange = () => {
+      if (!specified) {
+        destination = null;
+        updateDestination();
+        return;
+      }
+      const restored = fields.destinationType.value === specified.key;
+      destination = restored ? selected : null;
+      next = restored ? specifiedNext : rulesPage;
+      byId("rule-form-title").textContent = restored
+        ? "Create a rule for " + specified.name
+        : "Create Split Rule";
+      if (!restored && fields.name.value === specified.name) fields.name.value = "";
+      if (restored && !fields.name.value) fields.name.value = specified.name;
+      updateDestination();
+    };
   }
   pickButton.disabled = fixedDestination;
   if (editing) {

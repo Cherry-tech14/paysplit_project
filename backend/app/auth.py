@@ -3,6 +3,7 @@ import secrets
 import time
 from urllib.parse import urlsplit
 
+from . import links
 from .database import transaction
 from .integrations import email as email_delivery, supabase
 from .models import audit, user
@@ -35,7 +36,7 @@ def consume_challenge(db, data, purpose):
 
 
 def send_challenge(settings, email, value, *, password=False):
-    origin = settings.public_url or f"http://localhost:{settings.port}"
+    origin = links.public_origin(settings)
     url = urlsplit(origin)
     if (not url.hostname or url.username or url.password or url.path or url.query or url.fragment
             or (url.scheme != "https" and (url.scheme != "http" or url.hostname not in {"localhost", "127.0.0.1"}))):
@@ -64,16 +65,19 @@ def confirm_email(req):
         uid = consume_challenge(req.db, req.data, "email")
         req.db.execute("UPDATE users SET email_verified = 1 WHERE id = ? AND role = 'member'", (uid,))
         audit.record(req.db, uid, "email_verified")
-        notification_service.welcome(req.db, uid)
+        notification_service.welcome(req.db, uid, req.settings)
     return 200, {"ok": True}
 
 
-def start_account_session(db, account, registering):
+def start_account_session(db, account, registering, settings):
     result = user.start_session(db, account)
     audit.record(db, account["id"], "registered" if registering else "signed_in")
     if not registering:
+        link = links.setup_url(settings)
         notification_service.record(db, account["id"], "login-" + new_id(), "New PaySplit sign-in",
-                                    "A new sign-in to your PaySplit account was recorded.", required=True)
+                                    f"A new sign-in to your PaySplit account was recorded. "
+                                    f"Review your account and finish setting up your profile: {link}",
+                                    required=True)
     return 200, result
 
 
@@ -106,15 +110,15 @@ def authenticate(req, registering):
                 if not req.settings.legacy_demo:
                     audit.record(req.db, account["id"], "registered")
                     audit.record(req.db, account["id"], "email_verified")
-                    notification_service.welcome(req.db, account["id"])
-            return start_account_session(req.db, account, registering)
+                    notification_service.welcome(req.db, account["id"], req.settings)
+            return start_account_session(req.db, account, registering, req.settings)
     pending = None
     with transaction(req.db):
         account = user.by_email(req.db, email)
         if registering:
             if account:
                 raise AppError(409, "An account with that email already exists.")
-            if named and req.settings.kyc_mode != "demo" and not (req.settings.resend_key and req.settings.email_from):
+            if named and req.settings.kyc_mode != "demo" and not email_delivery.configured(req.settings):
                 raise AppError(503, "Configure Supabase Auth or a verification email sender before registration.")
             account = user.create(req.db, name, email, password_hash(password), first_name=first, last_name=last,
                                   verified=not named)
@@ -123,7 +127,7 @@ def authenticate(req, registering):
         elif not account or account["role"] != "member" or not password_matches(password, account["password_hash"]):
             raise AppError(401, "Email or password is incorrect.")
         if account["email_verified"]:
-            return start_account_session(req.db, account, registering)
+            return start_account_session(req.db, account, registering, req.settings)
         pending = account
     return 200, email_pending(req, pending, send=registering)
 

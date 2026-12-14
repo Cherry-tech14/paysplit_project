@@ -1,6 +1,8 @@
+import logging
 import time
 from hashlib import sha256
 
+from .. import links
 from ..integrations import email
 from ..models.transaction import split_receipt
 from ..validation import AppError, major_units, timestamp
@@ -14,8 +16,10 @@ def record(db, uid, event_id, title, message, *, split_id=None, required=False):
     )
 
 
-def welcome(db, uid):
-    record(db, uid, "welcome-" + uid, "Welcome to PaySplit", "Your email is confirmed. Sign in to finish setting up your profile.")
+def welcome(db, uid, settings):
+    link = links.setup_url(settings)
+    record(db, uid, "welcome-" + uid, "Welcome to PaySplit",
+           f"Your email is confirmed. Sign in to finish setting up your profile: {link}")
 
 
 def disbursement_receipt(db, payout):
@@ -107,7 +111,8 @@ def deliver_pending(db, settings):
         try:
             email.send_email(settings, notice["email"], notice["title"], notice["message"],
                              "paysplit-notification-" + notice["id"])
-        except AppError:
+        except AppError as error:
+            logging.warning("Could not email notification %s: %s", notice["id"], error)
             continue
         sent += db.execute(
             "UPDATE notifications SET email_sent_at = ? WHERE id = ? AND email_after = ?",

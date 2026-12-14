@@ -2,6 +2,7 @@ import json
 import logging
 import mimetypes
 import sqlite3
+from errno import EADDRINUSE
 from contextlib import nullcontext
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -189,7 +190,16 @@ class Handler(BaseHTTPRequestHandler):
 def serve():
     settings = Settings.from_env()
     initialize(settings.database)
-    with ThreadingHTTPServer(("0.0.0.0", settings.port), Handler) as server:
+    try:
+        server = ThreadingHTTPServer(("0.0.0.0", settings.port), Handler)
+    except OSError as error:
+        if error.errno == EADDRINUSE:
+            raise SystemExit(
+                f"PaySplit cannot start: port {settings.port} is already in use. "
+                "Stop the existing PaySplit process or set PORT to another value."
+            ) from None
+        raise
+    with server:
         server.settings = settings
         stop = Event()
         Thread(target=run_periodically, args=(settings, stop), name="paysplit-jobs", daemon=True).start()

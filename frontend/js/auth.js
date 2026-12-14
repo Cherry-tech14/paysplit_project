@@ -12,8 +12,16 @@ function destination() {
 
 const registering = document.body.dataset.page === "register";
 const switchingAccount = new URLSearchParams(location.search).get("switch-account") === "1";
-let verificationToken = new URLSearchParams(location.hash.slice(1)).get("verify-email");
-if (!registering && !switchingAccount && !verificationToken && localStorage.getItem(sessionKey)) {
+const initialHash = new URLSearchParams(location.hash.slice(1));
+let verificationToken = initialHash.get("verify-email");
+const providerConfirmed = initialHash.has("access_token") || initialHash.has("refresh_token")
+  || initialHash.get("type") === "signup";
+const confirmationError = initialHash.get("error_description") || initialHash.get("error");
+const confirmed = new URLSearchParams(location.search).get("confirmed") === "1";
+const confirmationLanding = providerConfirmed || confirmed;
+if (providerConfirmed || verificationToken) history.replaceState(null, "", location.pathname + location.search);
+if (!registering && !switchingAccount && !verificationToken && !confirmationLanding && !confirmationError
+  && localStorage.getItem(sessionKey)) {
   location.replace(destination());
 } else {
   const form = byId("account-form");
@@ -42,8 +50,10 @@ if (!registering && !switchingAccount && !verificationToken && localStorage.getI
   window.addEventListener("hashchange", showEntry);
   showEntry();
   if (verificationToken) {
-    history.replaceState(null, "", location.pathname + location.search);
     showEmail("Confirm your email to activate your PaySplit account.");
+  } else if (confirmationLanding || confirmationError) {
+    showEmail(confirmationError || "Email confirmed. Sign in to finish setup.");
+    verify.hidden = resend.hidden = true;
   }
   byId("back-to-account").onclick = () => {
     verificationToken = null;
@@ -91,7 +101,7 @@ if (!registering && !switchingAccount && !verificationToken && localStorage.getI
     }
     localStorage.setItem(sessionKey, result.token);
     let next = destination();
-    if (sessionStorage.getItem("paysplit_welcome_email") === email) {
+    if (sessionStorage.getItem("paysplit_welcome_email") === email || confirmed) {
       sessionStorage.removeItem("paysplit_welcome_email");
       if (next === "/pages/dashboard.html") next += "#welcome";
     }

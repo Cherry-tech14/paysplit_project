@@ -182,7 +182,8 @@ class SmtpTests(ApiCase):
             self.settings, smtp_host="smtp.zeptomail.com", smtp_port=465, smtp_username="emailapikey",
             smtp_password="fixture", email_from="PaySplit <no-reply@talentnation.ai>",
         )
-        result = email_delivery.send_email(settings, "tester@example.test", "Receipt", "Body", "stable-key")
+        body = "Body\nOpen https://pay.example.test/pages/login.html?next=1&ref=email"
+        result = email_delivery.send_email(settings, "tester@example.test", "Receipt", body, "stable-key")
         self.assertTrue(result["id"].startswith("<"))
         smtp_ssl.assert_called_once()
         server = smtp_ssl.return_value
@@ -190,5 +191,9 @@ class SmtpTests(ApiCase):
         message = server.send_message.call_args.args[0]
         self.assertEqual(message["To"], "tester@example.test")
         self.assertEqual(message["Subject"], "Receipt")
-        self.assertIn("Body", message.get_content())
+        plain = message.get_body(preferencelist=("plain",))
+        rich = message.get_body(preferencelist=("html",))
+        self.assertIn("Body", plain.get_content())
+        self.assertIn("https://pay.example.test/pages/login.html?next=1&ref=email", plain.get_content())
+        self.assertIn('href="https://pay.example.test/pages/login.html?next=1&amp;ref=email"', rich.get_content())
 

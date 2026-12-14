@@ -1,4 +1,5 @@
 from .http_client import request_json
+from .email_content import html_message
 from ..validation import AppError
 
 
@@ -16,7 +17,8 @@ def send_email(settings, recipient, subject, message, idempotency_key):
     result = request_json(
         "https://api.resend.com/emails",
         {"Authorization": "Bearer " + settings.resend_key, "Idempotency-Key": idempotency_key},
-        {"from": settings.email_from, "to": [recipient], "subject": subject, "text": message},
+        {"from": settings.email_from, "to": [recipient], "subject": subject, "text": message,
+         "html": html_message(message)},
     )
     if not result.get("id"):
         raise AppError(502, "Resend did not acknowledge the receipt.")

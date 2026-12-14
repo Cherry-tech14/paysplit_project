@@ -5,6 +5,7 @@ from email.utils import formataddr, parseaddr
 from hashlib import sha256
 
 from ..validation import AppError
+from .email_content import html_message
 
 
 def configured(settings):
@@ -35,6 +36,7 @@ def send_email(settings, recipient, subject, message, idempotency_key):
     domain = parseaddr(sender)[1].rpartition("@")[2] or "localhost"
     email["Message-ID"] = f"<{sha256(idempotency_key.encode()).hexdigest()}@{domain}>"
     email.set_content(message)
+    email.add_alternative(html_message(message), subtype="html")
     server = None
     try:
         if security(settings) == "ssl":

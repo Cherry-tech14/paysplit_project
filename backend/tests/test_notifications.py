@@ -8,6 +8,22 @@ from backend.tests.support import ApiCase
 
 
 class NotificationTests(ApiCase):
+    def test_account_notifications_include_the_profile_setup_link(self):
+        self.settings = replace(self.settings, legacy_demo=False, public_url="https://pay.example.test")
+        registration = {
+            "firstName": "Test", "lastName": "Member", "email": "tester@example.test",
+            "password": "test-password-123", "confirmPassword": "test-password-123",
+        }
+        pending = self.post("/api/register", registration, 200)
+        self.post("/api/confirm-email", {"token": pending["demoToken"]}, 200)
+        self.token = self.post("/api/login", {
+            "email": registration["email"], "password": registration["password"],
+        }, 200)["token"]
+        notices = {notice["title"]: notice["message"] for notice in self.call("GET", "/api/notifications")[1]}
+        setup_link = "https://pay.example.test/pages/login.html?next=%2Fpages%2Fdashboard.html%23welcome"
+        self.assertIn(setup_link, notices["Welcome to PaySplit"])
+        self.assertIn(setup_link, notices["New PaySplit sign-in"])
+
     def complete_split(self):
         self.register()
         self.assertFalse(self.state()["hasSavingsWallet"])

@@ -15,7 +15,7 @@ def login(req):
         account = user.by_email(req.db, email)
         if not account or account["role"] != "admin" or not password_matches(password, account["password_hash"]):
             raise validation.AppError(401, "Email or password is incorrect.")
-        return auth.start_account_session(req.db, account, False)
+        return auth.start_account_session(req.db, account, False, req.settings)
 
 
 def password_reset(req):

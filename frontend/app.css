@@ -309,6 +309,8 @@ button[data-icon], .button[data-icon] { gap: .4rem; }
 .destination-types legend,.field > span { margin-bottom: .4rem; font-size: .88rem; font-weight: 550; color: var(--muted); }
 .destination-types label { display: flex; gap: .6rem; align-items: center; border: 1px solid var(--line); border-radius: .82rem; padding: .6rem; font-size: .85rem; min-height: 4rem; cursor: pointer; color: var(--ink); }
 .destination-types label:has(:checked) { border-color: var(--ink); }
+.destination-types label:has(input:disabled) { cursor: default; opacity: .62; }
+.destination-types label:has(input:disabled):has(input:checked) { opacity: 1; }
 .destination-types label > span:first-child { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: .65rem; background: var(--paper); }
 .destination-types input[type="radio"] { width: 1.3rem; height: 1.3rem; margin: 0 0 0 auto; accent-color: var(--ink); flex: none; }
 .field { display: grid; }
