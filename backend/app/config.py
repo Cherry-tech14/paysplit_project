@@ -144,7 +144,10 @@ class Settings:
     def auth_provider(self):
         if self.configured_auth_provider in {"local", "supabase"}:
             return self.configured_auth_provider
-        return "supabase" if self.supabase_url or self.supabase_key else "local"
+        # Supabase Auth owns confirmation email delivery, so it must be opt-in.
+        # Keeping it explicit protects PaySplit's SMTP confirmation flow when
+        # Supabase credentials are present for other integrations.
+        return "local"
 
     def public_features(self):
         return {

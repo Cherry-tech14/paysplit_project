@@ -64,7 +64,8 @@ class AccountDeletionTests(ApiCase):
 
     @patch("backend.app.integrations.supabase.request_json")
     def test_a_deleted_hosted_identity_cannot_recreate_the_account(self, remote):
-        self.settings = replace(self.settings, supabase_url="https://example.test", supabase_key="test")
+        self.settings = replace(self.settings, configured_auth_provider="supabase",
+                                supabase_url="https://example.test", supabase_key="test")
         fields = {"email": "tester@example.test", "password": "test-password-123"}
         identity = {"id": "original-provider-identity", "email": fields["email"]}
         remote.return_value = {"user": identity, "access_token": "verified-session"}

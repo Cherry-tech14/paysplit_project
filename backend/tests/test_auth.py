@@ -19,7 +19,7 @@ class AuthTests(ApiCase):
     @patch("backend.app.integrations.smtp.smtplib.SMTP_SSL")
     def test_local_registration_sends_a_clickable_confirmation_link(self, smtp_ssl):
         self.settings = replace(
-            self.settings, configured_auth_provider="local", legacy_demo=False,
+            self.settings, legacy_demo=False,
             supabase_url="https://hosted.example.test", supabase_key="hosted-key",
             smtp_host="smtp.zeptomail.com", smtp_port=465, smtp_security="ssl",
             smtp_username="emailapikey", smtp_password="fixture",
@@ -88,7 +88,8 @@ class AuthTests(ApiCase):
 
     @patch("backend.app.integrations.supabase.request_json")
     def test_supabase_confirmation_and_repeated_identity(self, remote):
-        self.settings = replace(self.settings, supabase_url="https://example.test", supabase_key="test")
+        self.settings = replace(self.settings, configured_auth_provider="supabase",
+                                supabase_url="https://example.test", supabase_key="test")
         email = "tester@example.test"
         fields = {"email": email, "password": "test-password-123"}
         remote.return_value = {"id": "provider-subject", "email": email}
@@ -109,7 +110,8 @@ class AuthTests(ApiCase):
     @patch("backend.app.integrations.supabase.request_json")
     def test_supabase_registration_rejects_a_local_duplicate_before_the_provider_call(self, remote):
         uid = self.register()
-        self.settings = replace(self.settings, supabase_url="https://example.test", supabase_key="test")
+        self.settings = replace(self.settings, configured_auth_provider="supabase",
+                                supabase_url="https://example.test", supabase_key="test")
         result = self.post("/api/register", {
             "firstName": "Test", "lastName": "Member", "email": "TESTER@EXAMPLE.TEST",
             "password": "another-password-123", "confirmPassword": "another-password-123",
@@ -124,7 +126,8 @@ class AuthTests(ApiCase):
 
     @patch("backend.app.integrations.supabase.request_json")
     def test_supabase_registration_rejects_provider_duplicate_without_creating_an_account(self, remote):
-        self.settings = replace(self.settings, supabase_url="https://example.test", supabase_key="test")
+        self.settings = replace(self.settings, configured_auth_provider="supabase",
+                                supabase_url="https://example.test", supabase_key="test")
         fields = {
             "firstName": "Test", "lastName": "Member", "email": "tester@example.test",
             "password": "test-password-123", "confirmPassword": "test-password-123",
@@ -148,7 +151,8 @@ class AuthTests(ApiCase):
 
     @patch("backend.app.integrations.http_client.build_opener")
     def test_supabase_auth_and_delivery_errors_reach_the_client_safely(self, opener):
-        self.settings = replace(self.settings, supabase_url="https://example.test", supabase_key="test")
+        self.settings = replace(self.settings, configured_auth_provider="supabase",
+                                supabase_url="https://example.test", supabase_key="test")
         fields = {"email": "tester@example.test", "password": "test-password-123"}
         private_text = "private-provider-diagnostic"
         cases = [
@@ -180,7 +184,8 @@ class AuthTests(ApiCase):
     def test_resend_uses_email_only_and_does_not_disclose_account_state(self, remote):
         fields = {"email": " Tester@Example.Test "}
         self.post("/api/resend-confirmation", fields, 400)
-        self.settings = replace(self.settings, supabase_url="https://example.test", supabase_key="test",
+        self.settings = replace(self.settings, configured_auth_provider="supabase",
+                                supabase_url="https://example.test", supabase_key="test",
                                 public_url="https://pay.example.test")
         self.post("/api/resend-confirmation", {"email": "bad-address"}, 400)
         remote.assert_not_called()

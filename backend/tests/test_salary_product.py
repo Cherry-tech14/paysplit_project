@@ -294,7 +294,8 @@ class SalaryProductTests(ApiCase):
 
     @patch("backend.app.integrations.supabase.request_json")
     def test_hosted_auth_requires_email_confirmation_before_local_session(self, supabase):
-        self.settings = replace(self.settings, supabase_url="https://pay.example.test", supabase_key="test")
+        self.settings = replace(self.settings, configured_auth_provider="supabase",
+                                supabase_url="https://pay.example.test", supabase_key="test")
         login = {"email": "test@example.test", "password": "password-that-is-valid"}
         identity = {"id": "provider-id", "email": login["email"]}
         supabase.return_value = {"access_token": "provider-token", "user": identity}
