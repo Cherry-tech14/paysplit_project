@@ -61,7 +61,9 @@ class Request:
 
 def dispatch(settings, method, path, headers, raw=b"", *, query=""):
     if (method, path) == ("GET", "/api/health"):
-        return 200, {"ok": True, "providerMode": settings.public_features()["payments"]}
+        features = settings.public_features()
+        return 200, {"ok": True, "providerMode": features["payments"], "authProvider": features["auth"],
+                     "emailConfigured": features["receipts"]}
     if (method, path) == ("POST", "/api/kyc/webhook"):
         with connect(settings.database) as db:
             return 200, receive(db, settings, raw, headers.get("X-Dojah-Signature", ""))

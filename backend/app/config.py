@@ -30,10 +30,10 @@ class Settings:
     dojah_public_key: str = ""
     dojah_widget: str = ""
     resend_key: str = field(default="", repr=False)
-    email_from: str = ""
-    smtp_host: str = ""
+    email_from: str = "PaySplit <no-reply@talentnation.ai>"
+    smtp_host: str = "smtp.zeptomail.com"
     smtp_port: int = 465
-    smtp_username: str = ""
+    smtp_username: str = "emailapikey"
     smtp_password: str = field(default="", repr=False)
     smtp_security: str = ""
     ninja_configured: bool = False
@@ -77,11 +77,15 @@ class Settings:
             dojah_public_key=os.environ.get("DOJAH_PUBLIC_KEY", ""),
             dojah_widget=os.environ.get("DOJAH_WIDGET_ID", ""),
             resend_key=os.environ.get("RESEND_API_KEY", ""),
-            email_from=os.environ.get("EMAIL_FROM", "") or os.environ.get("RESEND_FROM", ""),
-            smtp_host=os.environ.get("SMTP_HOST", "").strip(),
+            email_from=(os.environ.get("EMAIL_FROM", "").strip()
+                        or os.environ.get("RESEND_FROM", "").strip()
+                        or "PaySplit <no-reply@talentnation.ai>"),
+            smtp_host=os.environ.get("SMTP_HOST", "").strip() or "smtp.zeptomail.com",
             smtp_port=int(os.environ.get("SMTP_PORT", "465")),
-            smtp_username=os.environ.get("SMTP_USERNAME", "").strip(),
-            smtp_password=os.environ.get("SMTP_PASSWORD", ""),
+            smtp_username=os.environ.get("SMTP_USERNAME", "").strip() or "emailapikey",
+            smtp_password=(os.environ.get("SMTP_PASSWORD", "")
+                           or os.environ.get("ZEPTOMAIL_SMTP_PASSWORD", "")
+                           or os.environ.get("SMTP_PASS", "")),
             smtp_security=os.environ.get("SMTP_SECURITY", "").strip().lower(),
             ninja_configured=bool(os.environ.get("NINJA_API_KEY", "").strip()),
             didit_key=os.environ.get("DIDIT_SANDBOX_API_KEY", "").strip(),

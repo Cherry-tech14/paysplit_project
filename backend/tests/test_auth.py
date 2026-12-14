@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import os
 import re
 from dataclasses import replace
 from io import BytesIO
@@ -10,12 +11,22 @@ from urllib.error import HTTPError
 
 from backend.app.database import connect
 from backend.app.integrations.http_client import ProviderRejection
+from backend.app.integrations import email as email_delivery
 from backend.app.main import dispatch
 from backend.app.models.user import SESSION_LIFETIME
 from backend.tests.support import ApiCase
 
 
 class AuthTests(ApiCase):
+    @patch.dict(os.environ, {"SMTP_PASSWORD": "fixture"}, clear=True)
+    def test_zeptomail_defaults_require_only_the_smtp_password(self):
+        settings = self.settings.__class__.from_env()
+        self.assertEqual(settings.auth_provider, "local")
+        self.assertEqual(settings.smtp_host, "smtp.zeptomail.com")
+        self.assertEqual(settings.smtp_username, "emailapikey")
+        self.assertEqual(settings.email_from, "PaySplit <no-reply@talentnation.ai>")
+        self.assertTrue(email_delivery.configured(settings))
+
     @patch("backend.app.integrations.smtp.smtplib.SMTP_SSL")
     def test_local_registration_sends_a_clickable_confirmation_link(self, smtp_ssl):
         self.settings = replace(

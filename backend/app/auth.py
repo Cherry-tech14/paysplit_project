@@ -120,8 +120,9 @@ def authenticate(req, registering):
         if registering:
             if account:
                 raise AppError(409, "An account with that email already exists.")
-            if named and req.settings.kyc_mode != "demo" and not email_delivery.configured(req.settings):
-                raise AppError(503, "Configure Supabase Auth or a verification email sender before registration.")
+            email_problem = email_delivery.configuration_error(req.settings) if named and req.settings.kyc_mode != "demo" else ""
+            if email_problem:
+                raise AppError(503, email_problem, "email_not_configured")
             account = user.create(req.db, name, email, password_hash(password), first_name=first, last_name=last,
                                   verified=not named)
             if named:
