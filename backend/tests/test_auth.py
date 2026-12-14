@@ -29,6 +29,14 @@ class AuthTests(ApiCase):
         self.assertEqual(settings.email_from, "PaySplit <no-reply@talentnation.ai>")
         self.assertTrue(email_delivery.configured(settings))
 
+    def test_health_reports_whether_kyc_is_configured(self):
+        self.settings = replace(self.settings, didit_key="fixture")
+        result = self.call("GET", "/api/health")[1]
+        self.assertEqual((result["kycProvider"], result["kycConfigured"]), ("didit", False))
+        self.settings = replace(self.settings, didit_workflow="workflow-fixture")
+        result = self.call("GET", "/api/health")[1]
+        self.assertEqual((result["kycProvider"], result["kycConfigured"]), ("didit", True))
+
     @patch("backend.app.integrations.smtp.smtplib.SMTP_SSL")
     def test_failed_confirmation_email_rolls_back_and_can_be_retried(self, smtp_ssl):
         self.settings = replace(

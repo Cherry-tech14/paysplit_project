@@ -46,6 +46,16 @@ class VerificationTests(ApiCase):
                 self.post("/api/split", self.split, 403)
                 self.assertEqual(self.state()["balance"], 100)
 
+    def test_setup_message_names_the_missing_didit_environment_variable(self):
+        for config, expected in [
+            ({"didit_key": "partial"}, "DIDIT_SANDBOX_WORKFLOW_ID"),
+            ({"didit_workflow": "partial"}, "DIDIT_SANDBOX_API_KEY"),
+        ]:
+            with self.subTest(config=config):
+                self.settings = replace(self.local, **config)
+                message = self.state()["verification"]["message"]
+                self.assertIn(expected, message)
+
     @patch("backend.app.integrations.didit.request_json")
     def test_hosted_session_and_decision_gate_a_funded_split(self, remote):
         self.fund_and_set_rule()

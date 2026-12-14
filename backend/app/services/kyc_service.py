@@ -9,8 +9,15 @@ from . import notification_service, regions
 
 def setup_issue(settings):
     mode = settings.kyc_mode
-    if mode == "didit" and not (settings.didit_key and settings.didit_workflow):
-        return "Add both the Didit sandbox API key and workflow ID to enable verification."
+    if mode == "didit":
+        missing = []
+        if not settings.didit_key:
+            missing.append("DIDIT_SANDBOX_API_KEY")
+        if not settings.didit_workflow:
+            missing.append("DIDIT_SANDBOX_WORKFLOW_ID")
+        if missing:
+            return ("The Didit sandbox configuration is incomplete. Add " + " and ".join(missing) +
+                    " in Render, save the changes, and redeploy PaySplit.")
     if mode == "ninja":
         return "Ninja identity lookup is awaiting integration. A Didit sandbox workflow can run both required checks."
     if mode == "dojah" and not all((settings.dojah_app_id, settings.dojah_public_key,

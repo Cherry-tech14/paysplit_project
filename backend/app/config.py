@@ -158,6 +158,14 @@ class Settings:
         # Supabase credentials are present for other integrations.
         return "local"
 
+    @property
+    def kyc_configured(self):
+        if self.kyc_mode == "didit":
+            return bool(self.didit_key and self.didit_workflow)
+        if self.kyc_mode == "dojah":
+            return all((self.dojah_app_id, self.dojah_public_key, self.dojah_widget, self.dojah_webhook_secret))
+        return self.kyc_mode == "demo"
+
     def public_features(self):
         return {
             "auth": self.auth_provider,
