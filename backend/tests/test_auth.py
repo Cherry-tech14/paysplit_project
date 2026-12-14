@@ -106,6 +106,46 @@ class AuthTests(ApiCase):
         self.assertEqual(first["user"], second["user"])
         self.assertNotEqual(first["token"], second["token"])
 
+    @patch("backend.app.integrations.supabase.request_json")
+    def test_supabase_registration_rejects_a_local_duplicate_before_the_provider_call(self, remote):
+        uid = self.register()
+        self.settings = replace(self.settings, supabase_url="https://example.test", supabase_key="test")
+        result = self.post("/api/register", {
+            "firstName": "Test", "lastName": "Member", "email": "TESTER@EXAMPLE.TEST",
+            "password": "another-password-123", "confirmPassword": "another-password-123",
+        }, 409)
+        self.assertEqual(result["code"], "email_in_use")
+        self.assertIn("already exists", result["error"])
+        remote.assert_not_called()
+        with connect(self.settings.database) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM users").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT id FROM users WHERE email = ?", ("tester@example.test",)).fetchone()[0], uid)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], 1)
+
+    @patch("backend.app.integrations.supabase.request_json")
+    def test_supabase_registration_rejects_provider_duplicate_without_creating_an_account(self, remote):
+        self.settings = replace(self.settings, supabase_url="https://example.test", supabase_key="test")
+        fields = {
+            "firstName": "Test", "lastName": "Member", "email": "tester@example.test",
+            "password": "test-password-123", "confirmPassword": "test-password-123",
+        }
+        remote.side_effect = ProviderRejection(422, {"error_code": "user_already_exists"})
+        result = self.post("/api/register", fields, 409)
+        self.assertEqual(result["code"], "email_in_use")
+        self.assertIn("already exists", result["error"])
+        with connect(self.settings.database) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM users").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], 0)
+
+        remote.side_effect = None
+        remote.return_value = {"id": "existing-subject", "email": "tester@example.test", "identities": []}
+        result = self.post("/api/register", fields, 409)
+        self.assertEqual(result["code"], "email_in_use")
+        self.assertIn("already exists", result["error"])
+        with connect(self.settings.database) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM users").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], 0)
+
     @patch("backend.app.integrations.http_client.build_opener")
     def test_supabase_auth_and_delivery_errors_reach_the_client_safely(self, opener):
         self.settings = replace(self.settings, supabase_url="https://example.test", supabase_key="test")

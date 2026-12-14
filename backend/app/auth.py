@@ -86,6 +86,8 @@ def authenticate(req, registering):
     named = registering and ("firstName" in req.data or "lastName" in req.data or not req.settings.legacy_demo)
     first, last = person_names(req.data) if named else ("", "")
     if req.settings.public_features()["auth"] == "supabase":
+        if registering and user.by_email(req.db, email):
+            raise AppError(409, "An account with that email already exists.", "email_in_use")
         metadata = {"first_name": first, "last_name": last} if named else None
         identity = supabase.authenticate(req.settings, email, password, name, profile=metadata)
         if identity is None:
@@ -99,7 +101,7 @@ def authenticate(req, registering):
             ).fetchone()
             if not account:
                 if user.by_email(req.db, email):
-                    raise AppError(409, "That address is already linked to another account.")
+                    raise AppError(409, "An account with that email already exists.", "email_in_use")
                 metadata = identity.get("user_metadata")
                 metadata = metadata if isinstance(metadata, dict) else {}
                 display = str(metadata.get("name") or name or "PaySplit member")[:80]
