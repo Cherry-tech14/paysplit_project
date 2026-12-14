@@ -12,7 +12,7 @@
 }
 
 * { box-sizing: border-box; }
-html { background: #030405; }
+html { background: #030405; scroll-behavior: smooth; }
 body { margin: 0; min-inline-size: 20rem; background: var(--hero-background); }
 svg { display: block; }
 a { color: inherit; }
@@ -194,6 +194,185 @@ html[data-view="landing"] .cover-entry { display: none; }
   filter: drop-shadow(0 1.6rem 2.4rem rgba(0, 0, 0, .25));
 }
 
+#about,
+#blog,
+#contact { scroll-margin-block-start: 1.5rem; }
+
+.cover-information {
+  position: relative;
+  z-index: 1;
+  color: #f4f8fb;
+  background: #050708;
+  border-block-start: 1px solid #1b252b;
+}
+.info-section {
+  padding: clamp(4.8rem, 8vw, 7.5rem) var(--gutter);
+  border-block-end: 1px solid #182128;
+}
+.info-section:nth-child(even) { background: #080c0f; }
+.info-inner {
+  inline-size: min(100%, 76rem);
+  margin-inline: auto;
+}
+.info-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(18rem, .9fr);
+  align-items: end;
+  gap: 1.2rem clamp(2rem, 7vw, 7rem);
+  margin-block-end: clamp(2.6rem, 5vw, 4.5rem);
+}
+.eyebrow {
+  grid-column: 1 / -1;
+  margin: 0 0 -.4rem;
+  color: #66c7ff;
+  font-size: .72rem;
+  font-weight: 600;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.info-heading h2,
+.contact-panel h2 {
+  margin: 0;
+  color: #f7fbfd;
+  font-size: clamp(2.25rem, 4.6vw, 4.6rem);
+  font-weight: 300;
+  line-height: .98;
+  letter-spacing: -.045em;
+}
+.info-heading > p:last-child,
+.contact-panel > div > p:last-child {
+  max-inline-size: 38rem;
+  margin: 0;
+  color: #9eb1bc;
+  font-size: clamp(.98rem, 1.4vw, 1.12rem);
+  line-height: 1.7;
+}
+.feature-grid,
+.article-grid,
+.contact-notes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+.feature-card,
+.article-card,
+.contact-notes article {
+  border: 1px solid #1a272f;
+  border-radius: 1.15rem;
+  background: linear-gradient(145deg, #0b1216 0%, #080d10 100%);
+}
+.feature-card {
+  min-block-size: 16rem;
+  padding: 1.5rem;
+}
+.feature-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.1rem;
+  block-size: 2.1rem;
+  margin-block-end: 3.2rem;
+  border: 1px solid #2b4758;
+  border-radius: 50%;
+  color: #7ed0ff;
+  font-size: .72rem;
+  letter-spacing: .08em;
+}
+.feature-card h3,
+.article-card h3,
+.contact-notes h3 {
+  margin: 0 0 .7rem;
+  color: #f1f7fa;
+  font-size: 1.12rem;
+  font-weight: 500;
+  letter-spacing: -.015em;
+}
+.feature-card p,
+.article-card p,
+.contact-notes p {
+  margin: 0;
+  color: #8fa4af;
+  font-size: .91rem;
+  line-height: 1.7;
+}
+.article-card {
+  padding: 1.5rem;
+}
+.article-meta {
+  color: #62bde9 !important;
+  font-size: .73rem !important;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.article-card h3 { margin-block-start: 1.8rem; font-size: 1.27rem; }
+.article-card details {
+  margin-block-start: 1.4rem;
+  padding-block-start: 1.1rem;
+  border-block-start: 1px solid #1b2931;
+}
+.article-card summary {
+  color: #c8eaff;
+  cursor: pointer;
+  font-size: .85rem;
+  font-weight: 500;
+  list-style-position: inside;
+}
+.article-card details p { margin-block-start: .85rem; }
+.contact-section { background: #050708; }
+.contact-panel {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: clamp(1.6rem, 4vw, 3.2rem);
+  border: 1px solid #244b62;
+  border-radius: 1.35rem;
+  background:
+    radial-gradient(circle at 85% 15%, rgba(51, 167, 245, .2), transparent 36%),
+    linear-gradient(125deg, #0a1a24, #091116 68%);
+}
+.contact-panel h2 { max-inline-size: 12ch; font-size: clamp(2rem, 4vw, 3.8rem); }
+.contact-panel > div > p:last-child { margin-block-start: 1rem; }
+.contact-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: .7rem;
+}
+.info-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 3rem;
+  padding-inline: 1.15rem;
+  border: 1px solid #365060;
+  border-radius: .7rem;
+  color: #eaf7ff;
+  font-size: .88rem;
+  text-decoration: none;
+  transition: background-color .18s ease, border-color .18s ease;
+}
+.info-button.primary { border-color: var(--blue); background: var(--blue); color: #fff; }
+.info-button.primary:hover { border-color: #168bd4; background: #168bd4; }
+.info-button.secondary:hover { border-color: #527185; background: #10202a; }
+.contact-notes { margin-block-start: 1rem; }
+.contact-notes article { padding: 1.35rem; }
+.cover-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.5rem var(--gutter);
+  color: #83949e;
+  font-size: .82rem;
+}
+.cover-footer .site-brand,
+.cover-footer a { position: static; pointer-events: auto; }
+.cover-footer .site-brand { color: #eef7fb; }
+.cover-footer p { margin: 0; }
+.cover-footer a:last-child { color: #b9dcf0; text-underline-offset: .2em; }
+
 @media (max-width: 900px), (max-width: 1150px) and (max-aspect-ratio: 6/5) {
   body { min-block-size: 100svh; }
   .site-header { position: relative; padding-block: 1.15rem; }
@@ -238,6 +417,13 @@ html[data-view="landing"] .cover-entry { display: none; }
     inline-size: 146%;
     block-size: auto;
   }
+  .info-heading { grid-template-columns: 1fr; }
+  .feature-grid,
+  .article-grid,
+  .contact-notes { grid-template-columns: 1fr; }
+  .feature-card { min-block-size: auto; }
+  .feature-number { margin-block-end: 1.8rem; }
+  .contact-panel { align-items: start; flex-direction: column; }
 }
 
 @media (max-width: 600px) {
@@ -263,6 +449,10 @@ html[data-view="landing"] .cover-entry { display: none; }
   .cover-laptop { inset-inline-start: -32%; inline-size: 164%; }
   html[data-view="landing"] .site-brand { gap: .5rem; font-size: 1rem; }
   html[data-view="landing"] .site-brand svg { inline-size: 25px; block-size: 25px; }
+  .info-section { padding-block: 4rem; }
+  .info-heading h2,
+  .contact-panel h2 { font-size: clamp(2rem, 11vw, 2.9rem); }
+  .cover-footer { align-items: flex-start; flex-direction: column; }
 }
 
 @media (max-width: 380px) {
@@ -270,5 +460,7 @@ html[data-view="landing"] .cover-entry { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
   .phone-badge { transition: none; }
+  .info-button { transition: none; }
 }
