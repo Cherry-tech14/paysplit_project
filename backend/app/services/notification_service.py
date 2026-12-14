@@ -1,7 +1,7 @@
 import time
 from hashlib import sha256
 
-from ..integrations import resend
+from ..integrations import email
 from ..models.transaction import split_receipt
 from ..validation import AppError, major_units, timestamp
 
@@ -82,7 +82,7 @@ def mark_read(db, uid):
 
 
 def deliver_pending(db, settings):
-    if not (settings.resend_key and settings.email_from):
+    if not email.configured(settings):
         return 0
     pending = db.execute(
         """SELECT n.id, n.title, n.message, u.email FROM notifications n JOIN users u ON u.id = n.user_id
@@ -105,8 +105,8 @@ def deliver_pending(db, settings):
         if not claimed:
             continue
         try:
-            resend.send_email(settings, notice["email"], notice["title"], notice["message"],
-                              "paysplit-notification-" + notice["id"])
+            email.send_email(settings, notice["email"], notice["title"], notice["message"],
+                             "paysplit-notification-" + notice["id"])
         except AppError:
             continue
         sent += db.execute(
@@ -139,4 +139,4 @@ def email_receipt(req, split_id):
         lines.append(f"Salary remaining: NGN {receipt['remaining']:,.2f}")
     message = "\n".join(lines)
     key = split_id + "-" + sha256(message.encode()).hexdigest()[:16] if detailed else split_id
-    return resend.send_receipt(req.settings, req.user["email"], subject, message, key)
+    return email.send_receipt(req.settings, req.user["email"], subject, message, key)

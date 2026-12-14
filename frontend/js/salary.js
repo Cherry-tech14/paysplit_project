@@ -94,7 +94,8 @@ export function showSalary(state) {
   if (account?.status === "active") {
     status.textContent = {
       demo: "Demo salary account. An administrator can record a test salary here.",
-      paystack: "Dedicated NGN salary account in Paystack Test Mode."
+      paystack: "Dedicated NGN salary account in Paystack Test Mode.",
+      hepaid: "Dedicated NGN salary account in HePaid Test Mode."
     }[account.provider];
     byId("salary-details").hidden = false;
     byId("salary-account-number").textContent = account.accountNumber;

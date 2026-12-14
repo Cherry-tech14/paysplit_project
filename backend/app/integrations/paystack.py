@@ -57,6 +57,10 @@ def test_key(settings):
     return key
 
 
+def configured(settings):
+    return bool(settings.paystack_key)
+
+
 def request_data(settings, url, payload=None, *, expected=dict, missing_transfer=False):
     key = test_key(settings)
     headers = {"Authorization": "Bearer " + key, "User-Agent": "PaySplit/1.0"}

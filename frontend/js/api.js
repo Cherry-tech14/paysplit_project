@@ -188,7 +188,9 @@ export function workspace(state) {
       else main.prepend(crumb);
     }
   }
-  if (byId("wallet-mode")) byId("wallet-mode").textContent = { demo: "Demo funds", paystack: "Paystack Test Mode" }[state.salary.provider] || "";
+  if (byId("wallet-mode")) byId("wallet-mode").textContent = {
+    demo: "Demo funds", paystack: "Paystack Test Mode", hepaid: "HePaid Test Mode"
+  }[state.salary.provider] || "";
   const demoCheck = state.features.kyc === "demo";
   if (byId("verification-link")) byId("verification-link").textContent = state.kyc
     ? (demoCheck ? "Demo check complete" : "Identity verified")

@@ -22,7 +22,8 @@ FIELDS = """
     t.rule_priority AS priority, t.destination_category AS category,
     t.available_minor / 100.0 AS availableAmount, t.fee_minor / 100.0 AS fee,
     p.reference AS payoutReference, p.last_error AS payoutMessage,
-    COALESCE(p.reference, CASE WHEN received.provider = 'paystack' THEN received.reference
+    COALESCE(p.reference, CASE WHEN COALESCE(received.integration, received.provider) IN ('paystack', 'hepaid')
+                               THEN received.reference
                                WHEN t.type = 'refund' THEN t.reference END) AS providerReference,
     COALESCE(received.transaction_id, origin.transaction_id) AS salaryPaymentId
 """

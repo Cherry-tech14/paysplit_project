@@ -1,13 +1,13 @@
 from .. import validation
 from ..database import transaction
-from ..integrations import paystack
+from ..integrations import gateway
 from ..models import audit, beneficiary, split_rule, transaction as entries
 
 
 def resolve(req):
     account = validation.account_number(req.data)
     bank = validation.bank_code(req.data)
-    return {"accountName": paystack.resolve_account(req.settings, account, bank)}
+    return {"accountName": gateway.for_payout(req.settings).resolve_account(req.settings, account, bank)}
 
 
 def details(req):
@@ -24,21 +24,22 @@ def details(req):
 def payment_details(req, name):
     data = req.data
     account = validation.account_number(data)
-    if not req.settings.paystack_key and "bankCode" not in data:
+    adapter = gateway.for_payout(req.settings) if req.settings.payout_provider != "demo" else None
+    if not adapter and "bankCode" not in data:
         bank = validation.text_field(data, "bank", "bank name", 80)
-        return bank, account, None, None, None
+        return bank, account, None, None, None, None
     if req.settings.legacy_demo and "bankCode" not in data:
         bank = validation.text_field(data, "bank", "bank name", 80)
-        return bank, account, None, None, None
+        return bank, account, None, None, None, None
     code = validation.bank_code(data)
     owner = None
-    if not req.settings.legacy_demo:
+    if not req.settings.legacy_demo or req.settings.payout_provider == "hepaid":
         confirmed = validation.text_field(data, "accountNameConfirmed", "confirmed bank account name", 120)
-        owner = paystack.resolve_account(req.settings, account, code)
+        owner = adapter.resolve_account(req.settings, account, code)
         if confirmed != owner:
             raise validation.AppError(409, "Look up this account again and confirm the returned account name.")
-    recipient, bank = paystack.create_recipient(req.settings, owner or name, account, code)
-    return bank, account, recipient, owner, code
+    recipient, bank = adapter.create_recipient(req.settings, owner or name, account, code)
+    return bank, account, recipient, owner, code, account if recipient == "HEPAID" else None
 
 
 def save(req):
@@ -47,10 +48,11 @@ def save(req):
     narration = validation.optional_text(req.data, "narration", "payment narration", 100)
     beneficiary_id = req.resource_id
     if not beneficiary_id:
-        bank, account, recipient, owner, code = payment_details(req, name)
+        bank, account, recipient, owner, code, payout_account = payment_details(req, name)
         with transaction(req.db):
             item = beneficiary.create(req.db, req.uid, name, bank, account, category=category,
-                                      recipient_code=recipient, account_name=owner, bank_code=code, narration=narration)
+                                      recipient_code=recipient, account_name=owner, bank_code=code,
+                                      narration=narration, payout_account_number=payout_account)
             audit.record(req.db, req.uid, "beneficiary_created", item["id"])
         return 201, item
 
@@ -62,7 +64,7 @@ def save(req):
     if details_changed:
         if req.data.get("confirmAccountChange") is not True:
             raise validation.AppError(400, "Review and confirm the new bank details. Its existing rule will be paused.")
-        if previous["payoutLinked"] and not req.settings.paystack_key:
+        if previous["payoutLinked"] and req.settings.payout_provider == "demo":
             raise validation.AppError(503, "Load the payment provider settings to edit a linked bank account.")
         replacement = payment_details(req, name)
     with transaction(req.db):

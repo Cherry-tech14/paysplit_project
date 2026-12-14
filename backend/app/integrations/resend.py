@@ -2,6 +2,10 @@ from .http_client import request_json
 from ..validation import AppError
 
 
+def configured(settings):
+    return bool(settings.resend_key and settings.email_from)
+
+
 def send_receipt(settings, recipient, subject, message, split_id):
     return send_email(settings, recipient, subject, message, "paysplit-receipt-" + split_id)
 

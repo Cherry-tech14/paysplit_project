@@ -37,7 +37,7 @@ Run the command from the project root with the same database settings as the ser
 python3 -m backend.app.tasks.admin --email admin@example.test
 ```
 
-The admin workspace shows verified and unverified member counts, separate provider and demo salary totals, and filterable salary history. Open a run to see the administrator, amount, reference, and split breakdown. The test pay-in action credits verified members’ demo salary accounts. Admin password reset emails use Resend and the configured `PAYSplit_PUBLIC_URL`.
+The admin workspace shows verified and unverified member counts, separate provider and demo salary totals, and filterable salary history. Open a run to see the administrator, amount, reference, and split breakdown. The test pay-in action credits verified members’ demo salary accounts. Admin password reset emails use the configured email provider and `PAYSplit_PUBLIC_URL`.
 
 ## Verify the implementation
 
@@ -64,7 +64,7 @@ python3 -m backend.app.tasks.scheduled_splits --pending
 
 The Python standard library serves the pages and API in one process. SQLite provides write transactions and unique indexes for balances and pay cycles. Native HTML, CSS, and JavaScript keep the browser app runnable without a build step. The API handlers share one route table and one validation module. [Frontend](frontend/) · [Backend](backend/app/) · [OpenAPI contract](openapi.yaml)
 
-Supabase handles password authentication and email confirmation. Didit Test Mode offers Nigerian NIN or BVN lookup and camera liveness in one hosted workflow. PaySplit can retrieve both decisions from its backend, including on localhost. Paystack provides NGN test collection accounts and transfers. Resend handles account links, receipts, and alerts. Choose durable storage for the SQLite database when hosting PaySplit.
+Supabase handles password authentication and email confirmation. Didit Test Mode offers Nigerian NIN or BVN lookup and camera liveness in one hosted workflow. PaySplit can retrieve both decisions from its backend, including on localhost. HePaid is the primary NGN test gateway for hosted checkout, virtual salary accounts, and bank payouts; Paystack remains available as a fallback. ZeptoMail SMTP handles account links, receipts, and alerts when configured, with Resend as the fallback. Choose durable storage for the SQLite database when hosting PaySplit.
 
 ## Configure a provider sandbox
 
@@ -82,8 +82,10 @@ python3 backend/app/main.py
 | Supabase Auth | Registration, confirmation email resends, and password sign-in. |
 | Didit Test Mode | Hosted Nigerian ID lookup and camera liveness. The backend retrieves the user's decision from Didit when they refresh or run a split. |
 | Dojah (existing integration) | A widget configured for Nigerian government data and liveness can report both results to `/api/kyc/webhook`. This requires `DOJAH_APP_ID`, `DOJAH_PUBLIC_KEY`, `DOJAH_WIDGET_ID` and the subscription's `DOJAH_WEBHOOK_SECRET`. |
-| Paystack | Test collection account provisioning, verification of dedicated-account pay-ins and reconciliation of Beneficiary payouts. |
-| Resend | Local account email confirmation, admin password resets, automatic alerts and on-demand split receipts. |
+| HePaid | Hosted NGN checkout, virtual salary accounts, verified bank transfers, and signed webhooks in Test mode. |
+| Paystack | Fallback test collection accounts, dedicated-account pay-ins, and Beneficiary payout reconciliation. |
+| ZeptoMail SMTP | Local account email confirmation, admin password resets, automatic alerts and on-demand split receipts. |
+| Resend | Email fallback when ZeptoMail SMTP is not configured. |
 
 ### Set up Nigerian ID and camera verification
 
@@ -113,10 +115,10 @@ Enable email confirmations in Supabase Auth before running the hosted onboarding
 
 1. Open the PaySplit project in Supabase and search for the exact email address under **Authentication → Users**. Select the user to check the confirmation date. If it already has a date, sign in to PaySplit with that email and password. [Supabase Users](https://supabase.com/dashboard/project/_/auth/users)
 2. Check which email sender the project uses. Supabase’s built-in sender delivers only to members of the project’s organization and currently allows two emails per hour for the whole project. For a first test, use an inbox you control that is listed on the team. A PaySplit account originally created in local mode keeps its own wallet and login identity. Choose a separate address for the Supabase test. [Team members](https://supabase.com/dashboard/org/_/team) · [Supabase email limits](https://supabase.com/docs/guides/auth/auth-smtp)
-3. For delivery to other inboxes, enable **Custom SMTP** in Supabase. Enter the sender address, host, port, username and password supplied by your email service, then save. PaySplit’s `RESEND_API_KEY` is used for split receipts. [Supabase SMTP settings](https://supabase.com/dashboard/project/_/auth/smtp)
+3. For delivery to other inboxes, enable **Custom SMTP** in Supabase. Enter the sender address, host, port, username and password supplied by your email service, then save. PaySplit uses the same SMTP settings for its own alerts and receipts, with Resend as a fallback when configured. [Supabase SMTP settings](https://supabase.com/dashboard/project/_/auth/smtp)
 4. For a pending account, sign in to PaySplit and click **Resend confirmation email** once. For a new address, choose **Create an account** once. Check the inbox and spam folder, open the newest confirmation link, then sign in. **Settings → Authentication** should say `supabase`. If delivery fails, open the Auth logs and select the entry at the time of the request. [PaySplit sign-in](http://localhost:3000/pages/login.html) · [Supabase Auth logs](https://supabase.com/dashboard/project/_/logs/auth-logs)
 
-### Configure Paystack salary collection
+### Configure Paystack salary collection fallback
 
 1. Enable dedicated virtual accounts for your Test Mode business. Set `PAYSTACK_TEST_SECRET_KEY` and `PAYSTACK_DVA_BANK` to the bank slug supported by that business.
 2. Set the Test Mode webhook URL to the app's HTTPS origin followed by `/api/payments/webhook`. Reload the environment and restart PaySplit. Use a verified test member to request a salary account.
@@ -131,11 +133,19 @@ Enable email confirmations in Supabase Auth before running the hosted onboarding
 
 The earlier assessment APIs for simulated self-funding, test checkout, and manual amount-based splits are available with `PAYSplit_LEGACY_DEMO=1` for compatibility tests. The member workspace uses dedicated salary accounts.
 
+### Configure HePaid and ZeptoMail
+
+Set `HEPAID_SECRET_KEY` to the HePaid test secret key. In the HePaid console, register the webhook URL as the app's HTTPS origin followed by `/api/hepaid/webhook`, then copy its signing secret to `HEPAID_WEBHOOK_SECRET`. Keep `PAYMENT_PROVIDER`, `SALARY_PROVIDER` and `PAYOUT_PROVIDER` set to `hepaid` to use HePaid across checkout, salary accounts and payouts.
+
+HePaid's test API is the only deployed environment. Its virtual-account endpoint requires a BVN or NIN. Until PaySplit captures a per-member identity number, test provisioning uses `HEPAID_TEST_IDENTITY_NUMBER`, which must contain only test data. Never use a real identity number in this setting.
+
+For ZeptoMail, set `SMTP_HOST=smtp.zeptomail.com`, `SMTP_PORT=465`, `SMTP_SECURITY=ssl`, `SMTP_USERNAME=emailapikey`, `SMTP_PASSWORD` and `EMAIL_FROM` on the verified `talentnation.ai` domain. Use port `587` with `SMTP_SECURITY=starttls` if your host requires STARTTLS. When SMTP is configured, it takes precedence over Resend. For Supabase confirmation and reset emails, also configure the same SMTP details in Supabase Auth.
+
 ### Test beneficiary payouts
 
-1. Under **Beneficiaries**, choose the test bank and enter an account number. Review the account name returned by Paystack and confirm it before saving. Use **Change bank details** to revalidate an earlier Beneficiary. Changing payment details pauses its rule until the member reviews and activates it again.
-2. Select that beneficiary in a fixed or percentage rule. After ID verification and liveness pass, confirm a test bank transfer into the dedicated salary account. Linked Beneficiaries go through Paystack Test Mode. The receipt shows a skipped allocation when the Beneficiary still needs a linked recipient.
-3. Open **Transactions → Refresh payouts** to check pending transfers immediately. The job runner checks the same queue. PaySplit returns funds once for a verified failure or reversal, or when Paystack definitively rejects the recipient on the first attempt. An uncertain attempt keeps its reference and reserved funds while PaySplit checks the provider result.
+1. Under **Beneficiaries**, choose the test bank and enter an account number. Review the account name returned by the configured provider and confirm it before saving. Use **Change bank details** to revalidate an earlier Beneficiary. Changing payment details pauses its rule until the member reviews and activates it again.
+2. Select that beneficiary in a fixed or percentage rule. After ID verification and liveness pass, confirm a test bank transfer into the dedicated salary account. Linked Beneficiaries use HePaid or the configured Paystack fallback. The receipt shows a skipped allocation when the Beneficiary still needs a linked recipient.
+3. Open **Transactions → Refresh payouts** to check pending transfers immediately. The job runner checks the same queue. PaySplit returns funds once for a verified failure or reversal, or when the provider definitively rejects the recipient on the first attempt. An uncertain attempt keeps its reference and reserved funds while PaySplit checks the provider result.
 
 ### Export receipts and statements
 
@@ -143,11 +153,11 @@ Under **Transactions**, search by reference or description and filter by type, s
 
 ### Check notifications
 
-Open **Notifications** to see split results, transfer delays and refunds, provider verification results, and sign-ins. Configure `RESEND_API_KEY` and `RESEND_FROM` to send alerts and receipts. Members can manage automatic email alerts under **Settings**.
+Open **Notifications** to see split results, transfer delays and refunds, provider verification results, and sign-ins. Configure ZeptoMail SMTP or Resend to send alerts and receipts. Members can manage automatic email alerts under **Settings**.
 
 ### Run on a host
 
-Start the app with `python3 backend/app/main.py`, set the host's `PORT`, and set `PAYSplit_DB` to a path on persistent storage. Set `PAYSplit_PUBLIC_URL` to the app’s HTTPS origin for account emails. Enter provider credentials as private environment variables on the host and configure the Paystack test webhook.
+Start the app with `python3 backend/app/main.py`, set the host's `PORT`, and set `PAYSplit_DB` to a path on persistent storage. Set `PAYSplit_PUBLIC_URL` to the app’s HTTPS origin for account emails. Enter provider credentials as private environment variables on the host and register the HePaid webhook at `/api/hepaid/webhook`.
 
 ## PRD v1.2 status
 

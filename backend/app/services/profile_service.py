@@ -34,7 +34,7 @@ def update(req):
             if country != row["country"] and "phone" not in data:
                 raise AppError(400, "Enter your phone number for the newly selected country.")
         if identity_changed:
-            if req.db.execute("""SELECT 1 FROM salary_accounts WHERE user_id = ? AND provider = 'paystack'
+            if req.db.execute("""SELECT 1 FROM salary_accounts WHERE user_id = ? AND integration IN ('paystack', 'hepaid')
                                   AND (account_number IS NOT NULL OR provision_lease > ?)""", (req.uid, timestamp())).fetchone():
                 raise AppError(409, "Contact support to change identity details tied to your provider salary account.")
             req.db.execute("UPDATE users SET kyc = 0, identity_method = NULL WHERE id = ?", (req.uid,))

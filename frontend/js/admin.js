@@ -214,7 +214,8 @@ async function loadOverview() {
 
 function payrollRow(item) {
   const row = listRow(item.memberName || money(item.amount),
-    [item.reference, item.cycle, salaryStatus[item.status], item.provider === "demo" ? "Demo" : "Paystack Test Mode", item.message]
+    [item.reference, item.cycle, salaryStatus[item.status],
+      item.provider === "demo" ? "Demo" : item.provider === "hepaid" ? "HePaid Test Mode" : "Paystack Test Mode", item.message]
       .filter(Boolean).join(" · "), item.memberName ? money(item.amount) : "");
   const view = element("button", "View");
   view.type = "button";
@@ -229,7 +230,8 @@ async function viewPayment(id) {
   const run = payment.adminRun;
   const execution = payment.execution;
   byId("admin-payment-fields").replaceChildren(...descriptionList([
-    ["Member", payment.memberName], ["Environment", payment.provider === "demo" ? "Demo" : "Paystack Test Mode"],
+    ["Member", payment.memberName], ["Environment",
+      payment.provider === "demo" ? "Demo" : payment.provider === "hepaid" ? "HePaid Test Mode" : "Paystack Test Mode"],
     ["Payment reference", payment.reference], ["Confirmed amount", money(payment.amount)],
     ["Confirmed at", payment.confirmedAt], ["Split status", salaryStatus[payment.status]], ["Next step", payment.message],
     ["Admin run", run?.id], ["Administrator", run?.adminName], ["Submitted at", run?.submittedAt],

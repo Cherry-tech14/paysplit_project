@@ -45,7 +45,8 @@ def require_salary_account(db, settings, uid):
         """SELECT a.* FROM salary_accounts a JOIN users u ON u.id = a.user_id
            WHERE a.user_id = ? AND u.closed_at IS NULL AND u.email_verified = 1 AND u.role = 'member'""", (uid,),
     ).fetchone()
-    if not account or not account["account_number"] or account["provider"] != settings.salary_provider:
+    if (not account or not account["account_number"]
+            or (account["integration"] or account["provider"]) != settings.salary_provider):
         raise AppError(403, "Activate your salary account before using this financial feature.")
     return account
 
@@ -67,9 +68,9 @@ def run(db, settings, uid, income_minor, cycle, *, source="manual"):
             raise AppError(400, "Your collection balance must cover the salary amount.", "insufficient_funds")
         allocations = planned_amounts(income_minor, split_rule.list_for_user(db, uid))
         total = sum(amount for _, amount in allocations)
-        recipients = beneficiary.payout_codes(db, uid)
-        payouts = {rule["id"]: recipients[rule["beneficiaryId"]] for rule, amount in allocations
-                   if amount > 0 and rule["type"] != "savings" and rule["beneficiaryId"] in recipients}
+        routes = beneficiary.payout_routes(db, uid, settings.payout_provider)
+        payouts = {rule["id"]: routes[rule["beneficiaryId"]]["recipientCode"] for rule, amount in allocations
+                   if amount > 0 and rule["type"] != "savings" and rule["beneficiaryId"] in routes}
         accounts = wallet.accounts(db, uid)
         entries = [Allocation(rule, amount, "pending" if rule["id"] in payouts else "completed",
                               wallet_account=accounts.get(rule["walletId"])) for rule, amount in allocations]
@@ -95,19 +96,21 @@ def run(db, settings, uid, income_minor, cycle, *, source="manual"):
 
 def plan_salary(db, uid, income_minor, rules, provider):
     accounts = wallet.accounts(db, uid)
-    recipients = beneficiary.payout_codes(db, uid) if provider == "paystack" else {}
+    routes = beneficiary.payout_routes(db, uid, provider)
     remaining = min(income_minor, wallet.balance_minor(db, uid))
     entries = []
     payouts = {}
     for rule, requested in planned_amounts(income_minor, rules, allow_over_budget=True):
         account = accounts.get(rule["walletId"])
         beneficiary_id = rule["beneficiaryId"]
-        recipient = recipients.get(beneficiary_id)
+        route = routes.get(beneficiary_id)
         reason = None
         if not account and not beneficiary_id:
             reason = "Choose a destination for this rule."
-        elif not account and provider == "paystack" and not recipient:
+        elif not account and provider == "paystack" and not route:
             reason = "The beneficiary needs a linked Paystack test recipient."
+        elif not account and provider == "hepaid" and not route:
+            reason = "The beneficiary needs a verified bank account for HePaid payouts."
         elif requested > remaining:
             reason = "Insufficient salary remaining at this priority."
         elif requested == 0:
@@ -115,10 +118,10 @@ def plan_salary(db, uid, income_minor, rules, provider):
         if reason:
             entries.append(Allocation(rule, 0, "skipped", requested, reason, account, remaining))
             continue
-        status = "completed" if account else "pending" if recipient else "simulated"
+        status = "completed" if account else "pending" if route else "simulated"
         entries.append(Allocation(rule, requested, status, requested, wallet_account=account, available_minor=remaining))
-        if recipient:
-            payouts[rule["id"]] = recipient
+        if route:
+            payouts[rule["id"]] = route["recipientCode"]
         remaining -= requested
     return entries, payouts
 
@@ -136,10 +139,11 @@ def confirmed_payment(db, uid, payment_id):
 def payment_plan(db, settings, uid, payment):
     if not payment["eligible"] or split_id_for_cycle(db, uid, payment["cycle"]):
         raise AppError(409, "A salary payment already covers this month's split.", "cycle_closed")
-    if payment["provider"] != settings.salary_provider:
+    if (payment["integration"] or payment["provider"]) != settings.salary_provider:
         raise AppError(503, "Load the salary account provider settings before running this split.")
     require_salary_account(db, settings, uid)
-    return plan_salary(db, uid, payment["amount_minor"], split_rule.list_for_user(db, uid), payment["provider"])
+    return plan_salary(db, uid, payment["amount_minor"], split_rule.list_for_user(db, uid),
+                       payment["integration"] or payment["provider"])
 
 
 def review_digest(payment_id, entries, payouts):

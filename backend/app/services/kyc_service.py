@@ -68,7 +68,8 @@ def status(db, uid, settings):
         row = db.execute("""SELECT kyc,
                             EXISTS(SELECT 1 FROM auth_identities WHERE user_id = users.id) OR
                             EXISTS(SELECT 1 FROM checkout_intents WHERE user_id = users.id) OR
-                            EXISTS(SELECT 1 FROM salary_accounts WHERE user_id = users.id AND provider = 'paystack') OR
+                            EXISTS(SELECT 1 FROM salary_accounts WHERE user_id = users.id
+                                   AND COALESCE(integration, provider) IN ('paystack', 'hepaid')) OR
                             EXISTS(SELECT 1 FROM kyc_requests WHERE user_id = users.id) OR
                             EXISTS(SELECT 1 FROM kyc_checks WHERE user_id = users.id) AS hosted
                             FROM users WHERE id = ?""", (uid,)).fetchone()

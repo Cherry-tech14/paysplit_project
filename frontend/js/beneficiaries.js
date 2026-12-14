@@ -7,27 +7,28 @@ export async function showBeneficiaries(state) {
   const selected = id ? await api("/beneficiaries/" + encodeURIComponent(id)) : null;
   const form = byId("beneficiary-form");
   const fields = form.elements;
-  const paystack = state.features.payments === "paystack-test";
+  const bankProvider = ["paystack-test", "hepaid-test"].includes(state.features.payments);
+  const providerName = state.features.payments === "hepaid-test" ? "HePaid" : "Paystack";
   let banks = [];
   let bankIssue = "";
-  if (paystack) {
+  if (bankProvider) {
     try {
       banks = await api("/banks");
     } catch (error) {
       bankIssue = error.message;
     }
   }
-  byId("bank-name-field").hidden = paystack;
-  fields.bank.disabled = paystack;
-  byId("bank-code-field").hidden = !paystack;
-  fields.bankCode.disabled = !paystack;
+  byId("bank-name-field").hidden = bankProvider;
+  fields.bank.disabled = bankProvider;
+  byId("bank-code-field").hidden = !bankProvider;
+  fields.bankCode.disabled = !bankProvider;
   for (const bank of banks) {
     const option = element("option", bank.name);
     option.value = bank.code;
     fields.bankCode.append(option);
   }
-  byId("beneficiary-form-help").textContent = bankIssue || (paystack
-    ? "PaySplit checks the account with Paystack so you can confirm the account name. The saved number is masked."
+  byId("beneficiary-form-help").textContent = bankIssue || (bankProvider
+    ? "PaySplit checks the account with " + providerName + " so you can confirm the account name. The saved number is masked."
     : "Use a fictional bank account for this demo. PaySplit saves the last four digits.");
   fields.category.value = "Other";
 

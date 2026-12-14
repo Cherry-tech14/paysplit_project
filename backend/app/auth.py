@@ -4,7 +4,7 @@ import time
 from urllib.parse import urlsplit
 
 from .database import transaction
-from .integrations import resend, supabase
+from .integrations import email as email_delivery, supabase
 from .models import audit, user
 from .security import new_id, password_hash, password_matches, token_hash
 from .services import notification_service
@@ -42,13 +42,13 @@ def send_challenge(settings, email, value, *, password=False):
         raise AppError(503, "Configure the PaySplit public origin before sending account links.")
     subject = "Reset your PaySplit admin password" if password else "Confirm your PaySplit email"
     path = "/pages/admin-login.html#reset=" if password else "/pages/login.html#verify-email="
-    resend.send_email(settings, email, subject, f"{subject} using this link\n\n{origin}{path}{value}",
-                      "paysplit-account-" + token_hash(value))
+    email_delivery.send_email(settings, email, subject, f"{subject} using this link\n\n{origin}{path}{value}",
+                              "paysplit-account-" + token_hash(value))
 
 
 def email_pending(req, account, *, send):
     result = {"confirmationRequired": True}
-    sender = req.settings.resend_key and req.settings.email_from
+    sender = email_delivery.configured(req.settings)
     demo = not sender and req.settings.kyc_mode == "demo"
     if demo or (sender and send):
         value = issue_challenge(req.db, account["id"], "email", cooldown=0 if demo else 60)
@@ -139,7 +139,7 @@ def login(req):
 def resend_confirmation(req):
     if req.settings.public_features()["auth"] != "supabase":
         email = email_address(req.data)
-        if not (req.settings.resend_key and req.settings.email_from):
+        if not email_delivery.configured(req.settings):
             raise AppError(400, "Sign in with your password to request a new demo verification code.")
         account = user.by_email(req.db, email)
         if account and account["role"] == "member" and not account["email_verified"]:
@@ -186,7 +186,7 @@ def delete_account(req):
         if active_payout:
             raise AppError(409, "A Paystack payout is still being reconciled. Try again once it finishes.")
         if req.db.execute(
-            """SELECT 1 FROM salary_accounts WHERE user_id = ? AND provider = 'paystack'
+            """SELECT 1 FROM salary_accounts WHERE user_id = ? AND integration IN ('paystack', 'hepaid')
                AND (account_number IS NOT NULL OR provision_lease > ?)""", (uid, timestamp()),
         ).fetchone():
             raise AppError(409, "Contact support to close your Paystack salary account before deleting your profile.")

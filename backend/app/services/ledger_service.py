@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..models import audit, ledger, wallet
+from ..models import audit, beneficiary, ledger, wallet
 from ..validation import AppError, major_units, timestamp
 from . import notification_service, payout_service
 
@@ -48,7 +48,12 @@ def record_split(db, uid, cycle, allocations, payouts, source, *, income_minor=N
             category=rule["category"], available_minor=entry.available_minor,
         )
         if recipient:
-            payout_service.enqueue(db, entry_id, recipient, entry.amount_minor, narration=rule["narration"])
+            route = beneficiary.payout_route(db, uid, rule["beneficiaryId"], "hepaid" if recipient == "HEPAID" else "paystack")
+            provider = "hepaid" if recipient == "HEPAID" else "paystack"
+            payout_service.enqueue(db, entry_id, recipient, entry.amount_minor, narration=rule["narration"],
+                                   bank_code=route["bankCode"] if route else None,
+                                   account_number=route["accountNumber"] if route else None,
+                                   account_name=route["accountName"] if route else None, provider=provider)
     audit.record(db, uid, "split_" + source, split_id)
     if status != "pending":
         notification_service.split_finished(db, split_id, status)

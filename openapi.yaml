@@ -430,10 +430,18 @@ paths:
       responses: *payment
   /payments/webhook:
     post:
-      summary: Reconcile a signed Paystack test salary deposit, checkout or transfer event
+      summary: Reconcile a signed Paystack or HePaid salary deposit, checkout or transfer event
       security: []
       parameters:
-        - { name: X-Paystack-Signature, in: header, required: true, schema: { type: string } }
+        - { name: X-Paystack-Signature, in: header, required: false, schema: { type: string } }
+        - { name: HePaid-Signature, in: header, required: false, schema: { type: string } }
+      responses: *ok
+  /hepaid/webhook:
+    post:
+      summary: Reconcile a signed HePaid checkout, virtual-account credit or bank transfer event
+      security: []
+      parameters:
+        - { name: HePaid-Signature, in: header, required: true, schema: { type: string } }
       responses: *ok
   /payouts/refresh:
     post:

@@ -1,6 +1,6 @@
 from . import admin, auth, validation
 from .database import transaction as write_transaction
-from .integrations import paystack
+from .integrations import gateway
 from .models import audit, beneficiary, split_rule, transaction, user, wallet
 from .services import (beneficiary_service, documents, kyc_service, notification_service, payment_service, payout_service,
                        profile_service, regions, salary_accounts, salary_splits, split_engine, wallet_service)
@@ -24,7 +24,8 @@ def profile(req):
         "rules": split_rule.list_for_user(req.db, req.uid),
         "transactions": transaction.history(req.db, req.uid),
         "splitHistory": transaction.split_history(req.db, req.uid, limit=5),
-        "upcomingSplit": salary_splits.upcoming(req.db, req.uid) if req.settings.paystack_key else None,
+        "upcomingSplit": (salary_splits.upcoming(req.db, req.uid)
+                          if req.settings.payment_provider in {"paystack", "hepaid"} else None),
         "unreadNotifications": notification_service.unread_count(req.db, req.uid),
         "features": {**req.settings.public_features(), "kyc": verification["mode"]},
     }
@@ -123,7 +124,9 @@ def link_beneficiary(req):
     account = validation.account_number(req.data)
     if account[-4:] != item["account"][-4:]:
         raise validation.AppError(400, "Enter the account number ending in the beneficiary's saved digits.")
-    code, bank = paystack.create_recipient(req.settings, item["name"], account, validation.bank_code(req.data))
+    code, bank = gateway.for_payout(req.settings).create_recipient(
+        req.settings, item["name"], account, validation.bank_code(req.data)
+    )
     with write_transaction(req.db):
         if not beneficiary.find(req.db, req.uid, beneficiary_id):
             raise validation.AppError(404, "Beneficiary not found.")
@@ -133,11 +136,11 @@ def link_beneficiary(req):
 
 
 def list_banks(req):
-    return 200, paystack.banks(req.settings)
+    return 200, gateway.for_payout(req.settings).banks(req.settings)
 
 
 def refresh_payouts(req):
-    paystack.test_key(req.settings)
+    gateway.for_payout(req.settings).test_key(req.settings)
     return 200, payout_service.process_pending(req.db, req.settings, uid=req.uid)
 
 
@@ -263,7 +266,7 @@ def rule_is_active(req, beneficiary_id, *, default):
         account = split_engine.require_salary_account(req.db, req.settings, req.uid)
         if req.data.get("confirmActivation") is not True:
             raise validation.AppError(400, "Review the split rule and explicitly confirm activation.")
-        if account["provider"] == "paystack" and beneficiary_id and not beneficiary.find(req.db, req.uid, beneficiary_id)["payoutLinked"]:
+        if (account["integration"] or account["provider"]) in {"paystack", "hepaid"} and beneficiary_id and not beneficiary.find(req.db, req.uid, beneficiary_id)["payoutLinked"]:
             raise validation.AppError(403, "Confirm the Beneficiary's bank account before activating this rule.")
     return active
 
@@ -287,7 +290,8 @@ def simulate_payin(req):
 
 
 def begin_checkout(req):
-    require_legacy_funding(req)
+    if req.settings.payment_provider != "hepaid":
+        require_legacy_funding(req)
     amount = validation.minor_units(req.data.get("amount"), "pay-in amount", 100_000_000)
     auto_split = req.data.get("autoSplit", False)
     if not isinstance(auto_split, bool):

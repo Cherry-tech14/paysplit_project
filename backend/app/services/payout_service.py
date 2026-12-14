@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 from ..database import transaction
-from ..integrations import paystack
+from ..integrations import gateway
 from ..models import audit, ledger
 from ..validation import AppError, timestamp
 from . import kyc_service, notification_service
@@ -14,10 +14,17 @@ SOURCE = """
 """
 
 
-def enqueue(db, transaction_id, recipient_code, amount_minor, *, narration=""):
+def provider_for(payout, settings):
+    return payout["provider"] or ("hepaid" if payout["account_number"] else settings.payout_provider)
+
+
+def enqueue(db, transaction_id, recipient_code, amount_minor, *, narration="", bank_code=None,
+            account_number=None, account_name=None, provider=None):
     db.execute(
-        "INSERT INTO payouts(transaction_id, reference, recipient_code, amount_minor, narration) VALUES (?, ?, ?, ?, ?)",
-        (transaction_id, "ps-payout-" + transaction_id, recipient_code, amount_minor, narration),
+        """INSERT INTO payouts(transaction_id, reference, recipient_code, amount_minor, narration,
+           bank_code, account_number, account_name, provider) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (transaction_id, "ps-payout-" + transaction_id, recipient_code, amount_minor, narration,
+         bank_code, account_number, account_name, provider),
     )
 
 
@@ -76,7 +83,8 @@ def record_status(db, payout, status, message=None, *, submitted=False):
 def apply_provider_status(db, payout, status):
     if status == "otp":
         return record_status(db, payout, "approval_required", "Paystack is waiting for transfer approval.", submitted=True)
-    state = {"success": "completed", "failed": "failed", "reversed": "reversed"}.get(status, "pending")
+    state = {"success": "completed", "succeeded": "completed", "failed": "failed",
+             "reversed": "reversed"}.get(status, "pending")
     return record_status(db, payout, state, submitted=True)
 
 
@@ -98,7 +106,8 @@ def process(db, settings, payout):
         if payout["status"] in {"failed", "reversed"}:
             return payout["status"]
         audit.record(db, payout["user_id"], "payout_reconciliation_attempt", transaction_id)
-        status = paystack.verify_transfer(settings, payout)
+        adapter = gateway.for_provider(settings, provider_for(payout, settings))
+        status = adapter.verify_transfer(settings, payout)
         if status is not None:
             return apply_provider_status(db, payout, status)
         if payout["submitted"] or payout["status"] == "completed":
@@ -119,7 +128,7 @@ def process(db, settings, payout):
             return payout["status"]
         audit.record(db, payout["user_id"], "payout_submission_attempt", transaction_id)
         try:
-            status = paystack.initiate_transfer(settings, payout)
+            status = adapter.initiate_transfer(settings, payout)
         except AppError as error:
             # Only a definitive first-attempt rejection proves that no earlier request could have paid out.
             if error.code == "payout_recipient_rejected" and not payout["attempted"]:
@@ -128,7 +137,7 @@ def process(db, settings, payout):
         if status == "otp":
             return apply_provider_status(db, payout, status)
         record_status(db, payout, "pending", submitted=True)
-        status = paystack.verify_transfer(settings, payout)
+        status = adapter.verify_transfer(settings, payout)
         return apply_provider_status(db, payout, status) if status is not None else "pending"
     except AppError as error:
         return record_status(db, payout, "retrying", str(error))
@@ -165,7 +174,7 @@ def process_pending(db, settings, *, uid=None, split_id=None):
 def receive(db, settings, reference):
     payout = db.execute(SOURCE + " WHERE p.reference = ?", (reference,)).fetchone()
     if payout:
-        status = paystack.verify_transfer(settings, payout)
+        status = gateway.for_provider(settings, provider_for(payout, settings)).verify_transfer(settings, payout)
         if status is None:
             raise AppError(502, "Paystack transfer is awaiting confirmation.")
         apply_provider_status(db, payout, status)

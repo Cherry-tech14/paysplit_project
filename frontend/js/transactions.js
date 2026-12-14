@@ -197,12 +197,13 @@ export async function showTransactions(state) {
   setDownload("download-statement-pdf", () => statementPath("pdf"), "paysplit-statement.pdf", "application/pdf");
   setDownload("download-statement", () => statementPath("csv"), "paysplit-statement.csv", "text/csv;charset=utf-8");
   const refresh = byId("refresh-payouts");
-  refresh.hidden = state.features.payments !== "paystack-test" || !state.transactions.some((row) => row.payoutReference);
+  refresh.hidden = !["paystack-test", "hepaid-test"].includes(state.features.payments)
+    || !state.transactions.some((row) => row.payoutReference);
   refresh.onclick = async () => {
     refresh.disabled = true;
     try {
       await api("/payouts/refresh", "POST");
-      afterSave("Paystack payout statuses updated.");
+      afterSave((state.features.payments === "hepaid-test" ? "HePaid" : "Paystack") + " payout statuses updated.");
     } catch (error) {
       feedback(error.message, true);
     } finally {

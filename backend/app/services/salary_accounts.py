@@ -4,7 +4,7 @@ from calendar import monthrange
 from datetime import datetime, timedelta, timezone
 
 from ..database import transaction
-from ..integrations import paystack
+from ..integrations import gateway, paystack
 from ..models import audit, ledger
 from ..models.transaction import split_id_for_cycle
 from ..validation import AppError, major_units, timestamp
@@ -27,7 +27,7 @@ def account_details(row):
     if not row:
         return None
     state = "active" if row["account_number"] else "retry_required" if row["provision_error"] else "provisioning"
-    return {"provider": row["provider"], "status": state, "message": row["provision_error"],
+    return {"provider": row["integration"] or row["provider"], "status": state, "message": row["provision_error"],
             "accountNumber": row["account_number"], "accountName": row["account_name"], "bank": row["bank"],
             "currency": "NGN"}
 
@@ -50,7 +50,8 @@ def next_date(day, now=None, *, received=False):
 def payment_details(row):
     state = row["split_status"] or ("queued" if row["eligible"] else "additional_payment")
     return {"id": row["transaction_id"], "reference": row["reference"], "cycle": row["cycle"],
-            "amount": major_units(row["amount_minor"]), "confirmedAt": row["created_at"], "provider": row["provider"],
+            "amount": major_units(row["amount_minor"]), "confirmedAt": row["created_at"],
+            "provider": row["integration"] or row["provider"],
             "status": state, "message": row["last_error"], "splitId": row["split_id"]}
 
 
@@ -96,37 +97,38 @@ def provision(db, settings, uid):
         if member["country"] != "NG":
             raise AppError(403, "Salary accounts are currently supported for Nigerian profiles.")
         split_engine.require_verification(db, settings, uid)
-        if account and account["provider"] != provider:
+        if account and (account["integration"] or account["provider"]) != provider:
             raise AppError(409, "This salary account is assigned to a different provider configuration.")
         if account and account["account_number"]:
             return False, account_details(account)
         if provider == "demo":
             db.execute(
-                """INSERT INTO salary_accounts(user_id, provider, account_number, account_name, bank)
-                   VALUES (?, 'demo', ?, ?, 'PaySplit Demo')""", (uid, "DEMO-" + uid, member["name"]),
+                """INSERT INTO salary_accounts(user_id, provider, integration, account_number, account_name, bank)
+                   VALUES (?, 'demo', 'demo', ?, ?, 'PaySplit Demo')""", (uid, "DEMO-" + uid, member["name"]),
             )
             audit.record(db, uid, "salary_account_provisioned")
             return True, account_details(account_for(db, uid))
         now = datetime.now(timezone.utc)
         lease = (now + timedelta(seconds=60)).isoformat()
         claimed = db.execute(
-            """INSERT INTO salary_accounts(user_id, provider, provision_lease) VALUES (?, 'paystack', ?)
+            """INSERT INTO salary_accounts(user_id, provider, integration, provision_lease) VALUES (?, 'paystack', ?, ?)
                ON CONFLICT(user_id) DO UPDATE SET provision_lease = excluded.provision_lease, provision_error = NULL
                WHERE salary_accounts.account_number IS NULL
                AND (salary_accounts.provision_lease IS NULL OR salary_accounts.provision_lease <= ?)""",
-            (uid, lease, now.isoformat()),
+            (uid, provider, lease, now.isoformat()),
         ).rowcount
         if not claimed:
             return False, account_details(account_for(db, uid))
 
     try:
-        details = paystack.dedicated_account(settings, member)
+        details = (paystack.dedicated_account(settings, member) if provider == "paystack"
+                   else gateway.for_salary(settings).dedicated_account(settings, member, uid))
         with transaction(db):
             linked = db.execute(
                 """UPDATE salary_accounts SET customer_code = ?, provider_account_id = ?, account_number = ?,
-                   account_name = ?, bank = ?, provision_lease = NULL, provision_error = NULL
+                   account_name = ?, bank = ?, integration = ?, provision_lease = NULL, provision_error = NULL
                    WHERE user_id = ? AND provision_lease = ?""",
-                (*details, uid, lease),
+                (*details, provider, uid, lease),
             ).rowcount
             if not linked:
                 raise AppError(409, "Salary account provisioning changed. Refresh and try again.")
@@ -175,8 +177,8 @@ def record_payin(db, account, amount_minor, reference, confirmed_at, *, fee_mino
             raise ValueError
     except (AttributeError, ValueError):
         raise AppError(502, "The payment provider did not supply a valid confirmation date.") from None
-    uid, provider = account["user_id"], account["provider"]
-    existing = db.execute(PAYMENTS + " WHERE p.provider = ? AND p.reference = ?", (provider, reference)).fetchone()
+    uid, provider = account["user_id"], account["integration"] or account["provider"]
+    existing = db.execute(PAYMENTS + " WHERE p.integration = ? AND p.reference = ?", (provider, reference)).fetchone()
     if existing:
         if existing["user_id"] != uid or existing["amount_minor"] != amount_minor:
             raise AppError(409, "This salary reference belongs to a different payment.")
@@ -194,8 +196,9 @@ def record_payin(db, account, amount_minor, reference, confirmed_at, *, fee_mino
         paid.astimezone(timezone.utc).isoformat(), reference=reference, cycle=cycle, fee_minor=fee_minor,
     )
     db.execute(
-        """INSERT INTO salary_payins(transaction_id,user_id,provider,reference,cycle,eligible)
-           VALUES (?, ?, ?, ?, ?, ?)""", (payment_id, uid, provider, reference, cycle, eligible),
+        """INSERT INTO salary_payins(transaction_id,user_id,provider,integration,reference,cycle,eligible)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (payment_id, uid, "demo" if provider == "demo" else "paystack", provider, reference, cycle, eligible),
     )
     audit.record(db, uid, "salary_received", payment_id)
     message = "Your monthly split is queued." if eligible else "This payment remains available in your salary account."
@@ -205,16 +208,19 @@ def record_payin(db, account, amount_minor, reference, confirmed_at, *, fee_mino
 
 
 def receive(db, settings, reference):
-    customer, number, amount, paid_at, fee = paystack.verify_salary(settings, reference)
+    provider = settings.salary_provider
+    customer, number, amount, paid_at, fee = gateway.for_salary(settings).verify_salary(settings, reference)
     with transaction(db):
-        confirm_deposit(db, "paystack", customer, number, amount, reference, paid_at, fee_minor=fee)
+        confirm_deposit(db, provider, customer, number, amount, reference, paid_at, fee_minor=fee)
 
 
 def confirm_deposit(db, provider, customer, number, amount, reference, paid_at, *, fee_minor=None):
     """Resolve a confirmed provider event to the owning account before posting the ledger."""
     account = db.execute(
-        """SELECT * FROM salary_accounts WHERE provider = ? AND customer_code IS ? AND account_number = ?""",
-        (provider, customer, number),
+        """SELECT * FROM salary_accounts WHERE integration = ?
+           AND (customer_code IS ? OR provider_account_id IS ?)
+           AND (? IS NULL OR account_number = ?)""",
+        (provider, customer, customer, number, number),
     ).fetchone()
     if account:
         return record_payin(db, account, amount, reference, paid_at, fee_minor=fee_minor)

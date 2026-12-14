@@ -5,6 +5,7 @@ import logging
 
 from ..config import Settings
 from ..database import connect, initialize
+from ..integrations import email
 from ..services import notification_service, payout_service, salary_accounts
 from ..services.salary_splits import run_pending
 from ..services.split_engine import run
@@ -17,9 +18,9 @@ def process_pending(db, settings):
     confirmed = salary_accounts.run_pending(db, settings)
     for status, count in confirmed.items():
         result[status] += count
-    if settings.paystack_key:
+    if settings.payout_provider in {"paystack", "hepaid"}:
         result["payouts"] = payout_service.process_pending(db, settings)
-    if settings.resend_key and settings.email_from:
+    if email.configured(settings):
         result["emailsSent"] = notification_service.deliver_pending(db, settings)
     return result
 

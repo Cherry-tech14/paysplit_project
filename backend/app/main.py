@@ -17,7 +17,7 @@ if not __package__:  # Also support python3 backend/app/main.py from a checkout.
 
 from .config import FRONTEND, Settings
 from .database import connect, initialize, transaction
-from .integrations import paystack
+from .integrations import hepaid, paystack
 from .models.user import session_user
 from .routes import ROUTES
 from .services import payment_service, payout_service, salary_accounts
@@ -63,8 +63,11 @@ def dispatch(settings, method, path, headers, raw=b"", *, query=""):
     if (method, path) == ("POST", "/api/kyc/webhook"):
         with connect(settings.database) as db:
             return 200, receive(db, settings, raw, headers.get("X-Dojah-Signature", ""))
-    if (method, path) == ("POST", "/api/payments/webhook"):
-        event = paystack.webhook_event(settings, raw, headers.get("X-Paystack-Signature", ""))
+    if (method, path) in {("POST", "/api/payments/webhook"), ("POST", "/api/hepaid/webhook")}:
+        if path == "/api/hepaid/webhook" or headers.get("HePaid-Signature"):
+            event = hepaid.webhook_event(settings, raw, headers.get("HePaid-Signature", ""))
+        else:
+            event = paystack.webhook_event(settings, raw, headers.get("X-Paystack-Signature", ""))
         if event:
             kind, reference = event
             with connect(settings.database) as db:
@@ -72,7 +75,7 @@ def dispatch(settings, method, path, headers, raw=b"", *, query=""):
                     payment_service.receive_checkout(db, settings, reference)
                 elif kind == "salary.charge":
                     salary_accounts.receive(db, settings, reference)
-                else:
+                elif kind in {"transfer.success", "transfer.failed", "transfer.reversed"}:
                     payout_service.receive(db, settings, reference)
         return 200, {"ok": True}
     route = method, path

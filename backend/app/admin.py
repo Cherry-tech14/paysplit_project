@@ -3,6 +3,7 @@ import re
 
 from . import auth, validation
 from .database import transaction
+from .integrations import email as email_delivery
 from .models import audit, beneficiary, split_rule, transaction as entries, user, wallet
 from .security import new_id, password_hash, password_matches
 from .services import kyc_service, salary_accounts
@@ -19,7 +20,7 @@ def login(req):
 
 def password_reset(req):
     email = validation.email_address(req.data)
-    if not (req.settings.resend_key and req.settings.email_from):
+    if not email_delivery.configured(req.settings):
         raise validation.AppError(503, "Admin reset email needs a configured sender. The host operator can reset the password.")
     account = user.by_email(req.db, email)
     if account and account["role"] == "admin":
@@ -77,7 +78,7 @@ def payin_reason(db, settings, row, verified):
     account = salary_accounts.account_for(db, row["id"])
     if not account or not account["account_number"]:
         return "The user needs a provisioned salary account."
-    if settings.salary_provider != "demo" or account["provider"] != "demo":
+    if settings.salary_provider != "demo" or (account["integration"] or account["provider"]) != "demo":
         return "This provider's test deposits must be confirmed through its sandbox."
     return ""
 
@@ -86,8 +87,9 @@ def overview(req):
     rows = req.db.execute("SELECT id FROM users WHERE role = 'member' AND closed_at IS NULL").fetchall()
     verified = sum(kyc_service.verified(req.db, row["id"], req.settings) for row in rows)
     amounts = dict(req.db.execute(
-        """SELECT p.provider, SUM(t.amount_minor) FROM salary_payins p JOIN transactions t ON t.id = p.transaction_id
-           GROUP BY p.provider""",
+        """SELECT COALESCE(p.integration, p.provider) AS provider, SUM(t.amount_minor)
+           FROM salary_payins p JOIN transactions t ON t.id = p.transaction_id
+           GROUP BY COALESCE(p.integration, p.provider)""",
     ))
     demo = amounts.get("demo", 0)
     return 200, {"registeredUsers": len(rows), "verifiedUsers": verified, "unverifiedUsers": len(rows) - verified,
