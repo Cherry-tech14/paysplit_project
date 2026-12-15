@@ -19,6 +19,7 @@ const paths = {
   download: '<path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>',
   copy: '<rect x="8" y="8" width="12" height="13" rx="3"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2"/>',
   eye: '<path d="M1.5 12s4-7.5 10.5-7.5S22.5 12 22.5 12s-4 7.5-10.5 7.5S1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.3"/>',
+  eyeOff: '<path d="m2 2 20 20M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 4.2A10.2 10.2 0 0 1 12 4c6.5 0 10.5 8 10.5 8a18.5 18.5 0 0 1-2.6 3.8M6.1 6.1C3.2 8 1.5 12 1.5 12s4 8 10.5 8c1.5 0 2.8-.3 4-.9"/>',
   search: '<circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/>',
   filter: '<path d="M3 6h18M6 12h12m-9 6h6"/>',
   send: '<path d="m3 10 17-7-6 18-3-7-8-4Zm8 4 5-6"/>',
@@ -62,10 +63,20 @@ export function emptyState(message) {
 
 document.querySelectorAll("[data-reveal]").forEach((button) => {
   const input = button.previousElementSibling;
+  const label = (button.getAttribute("aria-label") || "password").replace(/^Show\s+/i, "");
+
+  const update = () => {
+    const visible = input.type === "text";
+    button.replaceChildren(icon(visible ? "eyeOff" : "eye"));
+    button.dataset.icon = visible ? "eyeOff" : "eye";
+    button.setAttribute("aria-pressed", String(visible));
+    button.setAttribute("aria-label", `${visible ? "Hide" : "Show"} ${label}`);
+  };
+
   button.setAttribute("aria-pressed", "false");
   button.onclick = () => {
     input.type = input.type === "password" ? "text" : "password";
-    button.setAttribute("aria-pressed", String(input.type === "text"));
+    update();
   };
 });
 
