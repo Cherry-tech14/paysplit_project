@@ -38,6 +38,15 @@ def current_check(db, uid, settings):
                          WHERE user_id = ? AND provider = ? AND workflow = ?""", scope(uid, settings)).fetchone()
 
 
+def resume_url(value):
+    if not value:
+        return ""
+    try:
+        return didit.hosted_url(value)
+    except AppError:
+        return ""
+
+
 def member_settings(db, uid, settings):
     member = db.execute("SELECT country, identity_method FROM users WHERE id = ? AND closed_at IS NULL", (uid,)).fetchone()
     return member, regions.for_member(settings, member) if member else None
@@ -94,6 +103,9 @@ def status(db, uid, settings):
             result.update(status=row["status"], stage=current_stage or stage[row["status"]],
                           identityPassed=identity, livenessPassed=liveness,
                           kyc=row["status"] == "approved" and identity and liveness)
+            url = resume_url(row["hosted_url"])
+            if url and row["status"] == "pending" and result["stage"] != "pending_review":
+                result["url"] = url
     return result
 
 
@@ -110,24 +122,28 @@ def demo_verify(db, uid, settings):
         return status(db, uid, settings)
 
 
-def save_request(db, uid, settings, reference, previous):
+def save_request(db, uid, settings, reference, previous, hosted_url=""):
     # Concurrent starts can reuse a pending request. Only a terminal unsuccessful attempt can be replaced.
-    db.execute("""INSERT INTO kyc_checks (user_id, provider, workflow, reference, status, updated_at)
-                  VALUES (?, ?, ?, ?, 'pending', ?)
+    db.execute("""INSERT INTO kyc_checks (user_id, provider, workflow, reference, status, hosted_url, updated_at)
+                  VALUES (?, ?, ?, ?, 'pending', ?, ?)
                   ON CONFLICT(user_id, provider, workflow) DO UPDATE SET reference = excluded.reference,
-                    status = 'pending', identity_passed = 0, liveness_passed = 0, updated_at = excluded.updated_at, review_state = NULL
+                    status = 'pending', identity_passed = 0, liveness_passed = 0,
+                    hosted_url = excluded.hosted_url, updated_at = excluded.updated_at, review_state = NULL
                   WHERE kyc_checks.status IN ('declined', 'incomplete') AND kyc_checks.reference = ?
                     AND kyc_checks.reference <> excluded.reference""",
-               (*scope(uid, settings), reference, timestamp(), previous["reference"] if previous else None))
+               (*scope(uid, settings), reference, hosted_url, timestamp(), previous["reference"] if previous else None))
 
 
 def sync_didit(db, uid, settings, row):
     decision, url = didit.decision(settings, uid, row["reference"])
+    hosted_url = resume_url(url)
     # A slow provider response must not overwrite a newer decision or a replacement session.
     with transaction(db):
-        changed = db.execute("""UPDATE kyc_checks SET status = ?, identity_passed = ?, liveness_passed = ?, review_state = ?, updated_at = ?
+        changed = db.execute("""UPDATE kyc_checks SET status = ?, identity_passed = ?, liveness_passed = ?, review_state = ?,
+                                hosted_url = COALESCE(NULLIF(?, ''), hosted_url), updated_at = ?
                                 WHERE user_id = ? AND provider = ? AND workflow = ? AND reference = ? AND updated_at = ?""",
-                             (*decision, timestamp(), *scope(uid, settings), row["reference"], row["updated_at"])).rowcount
+                             (*decision, hosted_url, timestamp(), *scope(uid, settings),
+                              row["reference"], row["updated_at"])).rowcount
         if not changed:
             now = current_check(db, uid, settings)
             if (not now or now["reference"] != row["reference"]
@@ -155,11 +171,11 @@ def start(db, user, settings):
         if row and row["status"] == "pending":
             result, url = sync_didit(db, uid, settings, row)
             if result["status"] == "pending" and result["stage"] != "pending_review":
-                result["url"] = didit.hosted_url(url)
+                result["url"] = didit.hosted_url(url) if url else resume_url(row["hosted_url"])
             return result
         reference, url = didit.create(settings, uid)
         with transaction(db):
-            save_request(db, uid, settings, reference, row)
+            save_request(db, uid, settings, reference, row, url)
             row = current_check(db, uid, settings)
             result = status(db, uid, settings)
             if row["status"] == "pending":
@@ -184,7 +200,9 @@ def refresh(db, uid, settings):
     if regional and regional.kyc_mode == "didit" and not setup_issue(regional):
         row = current_check(db, uid, regional)
         if row and row["review_state"] != "profile_changed":
-            result, _ = sync_didit(db, uid, regional, row)
+            result, url = sync_didit(db, uid, regional, row)
+            if result["status"] == "pending" and result["stage"] != "pending_review":
+                result["url"] = didit.hosted_url(url) if url else resume_url(row["hosted_url"])
             return result
     return status(db, uid, settings)
 

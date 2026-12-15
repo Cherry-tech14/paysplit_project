@@ -43,7 +43,8 @@
                 <label class="checkbox"><input type="checkbox" required> I consent to this identity check.</label>
                 <button disabled id="verify">Start verification</button>
               </form>
-              <a class="button" id="hosted-check" target="_blank" rel="noopener noreferrer" hidden>Continue to Didit in a new tab</a>
+              <a class="button primary wide" id="hosted-check" aria-describedby="hosted-help" hidden>Open secure verification</a>
+              <p class="field-help" id="hosted-help" hidden>The camera check opens in this tab. Allow camera access when your phone asks. When you finish, return to PaySplit and tap Refresh status.</p>
               <div id="verification-controls">
                 <dl id="kyc-checks" hidden>
                   <dt>Identity</dt><dd id="id-result"></dd>

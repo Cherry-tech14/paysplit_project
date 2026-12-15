@@ -74,6 +74,12 @@ class VerificationTests(ApiCase):
         partial = self.post("/api/kyc/refresh", {"kyc": True, "livenessPassed": True}, 200)
         self.assertTrue(partial["identityPassed"])
         self.assertFalse(partial["livenessPassed"])
+        self.assertEqual(partial["url"], self.session["url"])
+        self.assertEqual(self.state()["verification"]["url"], self.session["url"])
+        remote.return_value = {**{key: value for key, value in self.decision.items() if key != "session_url"},
+                               "status": "In Progress", "liveness_checks": None}
+        resumed = self.post("/api/kyc/refresh", expected=200)
+        self.assertEqual((resumed["status"], resumed["url"]), ("pending", self.session["url"]))
         self.post("/api/split", self.split, 403)
         self.assertEqual(self.state()["balance"], 100)
         remote.return_value = self.decision

@@ -49,7 +49,9 @@ function render(check, profileReady, region) {
     check.stage === "pending_review" || Boolean(check.url);
   byId("verify").textContent = demo ? "Complete demo verification" : check.status === "pending" ? "Resume verification" : "Start verification";
   const link = byId("hosted-check");
+  const help = byId("hosted-help");
   link.hidden = !check.url;
+  help.hidden = !check.url;
   if (check.url) link.href = check.url;
   else link.removeAttribute("href");
   byId("refresh-kyc").hidden = demo || check.status === "not_started";
@@ -112,7 +114,9 @@ export function showVerification(initial, region, phoneReady) {
     render(current, profileReady, region);
     if (current.kyc) byId("approved-title").focus();
     if (current.url) {
-      byId("hosted-check").focus();
+      const link = byId("hosted-check");
+      link.focus();
+      if (window.matchMedia("(max-width: 850px)").matches) location.assign(current.url);
     } else if (current.mode === "dojah" && current.reference_id) {
       await openDojah(current);
     }
