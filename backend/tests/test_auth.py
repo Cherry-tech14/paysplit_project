@@ -86,6 +86,24 @@ class AuthTests(ApiCase):
         self.assertIsNotNone(link)
         self.assertIn('href="' + link.group(0) + '"', payload["htmlbody"])
 
+    def test_render_uses_zeptomail_https_without_waiting_for_smtp(self):
+        self.settings = replace(
+            self.settings, legacy_demo=False, supabase_url="https://hosted.example.test", supabase_key="hosted-key",
+            smtp_password="fixture", email_from="PaySplit <no-reply@talentnation.ai>",
+            public_url="https://pay.example.test", on_render=True,
+        )
+        fields = {
+            "firstName": "Test", "lastName": "Member", "email": "render@example.test",
+            "password": "test-password-123", "confirmPassword": "test-password-123",
+        }
+        with patch("backend.app.integrations.smtp.smtplib.SMTP_SSL") as smtp_ssl, \
+                patch("backend.app.integrations.zeptomail.request_json") as request_json:
+            request_json.return_value = {"request_id": "zeptomail-request-2"}
+            self.assertEqual(self.post("/api/register", fields, 200), {"confirmationRequired": True})
+
+        request_json.assert_called_once()
+        smtp_ssl.assert_not_called()
+
     def test_zeptomail_https_failure_rolls_back_registration(self):
         self.settings = replace(
             self.settings, legacy_demo=False, smtp_password="fixture",

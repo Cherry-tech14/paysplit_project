@@ -42,10 +42,10 @@ def send_email(settings, recipient, subject, message, idempotency_key):
     stage = "connect"
     try:
         if security(settings) == "ssl":
-            server = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=15,
+            server = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=settings.smtp_timeout,
                                       context=ssl.create_default_context())
         else:
-            server = smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15)
+            server = smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=settings.smtp_timeout)
             server.ehlo()
             server.starttls(context=ssl.create_default_context())
             server.ehlo()

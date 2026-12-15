@@ -36,6 +36,9 @@ class Settings:
     smtp_username: str = "emailapikey"
     smtp_password: str = field(default="", repr=False)
     smtp_security: str = ""
+    smtp_timeout: float = 5
+    email_transport: str = "auto"
+    on_render: bool = False
     zeptomail_api_token: str = field(default="", repr=False)
     zeptomail_api_url: str = "https://api.zeptomail.com/v1.1/email"
     ninja_configured: bool = False
@@ -89,6 +92,10 @@ class Settings:
                            or os.environ.get("ZEPTOMAIL_SMTP_PASSWORD", "").strip()
                            or os.environ.get("SMTP_PASS", "").strip()),
             smtp_security=os.environ.get("SMTP_SECURITY", "").strip().lower(),
+            smtp_timeout=float(os.environ.get("SMTP_TIMEOUT", "5")),
+            email_transport=os.environ.get("EMAIL_TRANSPORT", "auto").strip().lower() or "auto",
+            on_render=bool(os.environ.get("RENDER") or os.environ.get("RENDER_EXTERNAL_HOSTNAME")
+                           or os.environ.get("RENDER_SERVICE_ID") or os.environ.get("VERCEL")),
             zeptomail_api_token=os.environ.get("ZEPTOMAIL_API_TOKEN", "").strip(),
             zeptomail_api_url=(os.environ.get("ZEPTOMAIL_API_URL", "").strip()
                                or "https://api.zeptomail.com/v1.1/email"),
