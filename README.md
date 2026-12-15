@@ -11,6 +11,7 @@ The repository contains the member workspace, administrator workspace, HTTP API,
 
 ## Contents
 
+- [Demo video](#demo-video)
 - [Implemented features](#implemented-features)
 - [Architecture](#architecture)
 - [Tool choices](TOOL_CHOICES.md)
@@ -29,6 +30,10 @@ The repository contains the member workspace, administrator workspace, HTTP API,
 - [Troubleshooting](#troubleshooting)
 - [Security and limitations](#security-and-limitations)
 - [API documentation](#api-documentation)
+
+## Demo video
+
+A 3–5 minute walkthrough of the member dashboard, destinations, split rules, a completed salary split, and transaction receipts is documented in [docs/demo-video.md](docs/demo-video.md). The final recording is published as a GitHub Release asset, with an unlisted YouTube link when available.
 
 ## Implemented features
 
