@@ -31,9 +31,6 @@ The repository contains the member workspace, administrator workspace, HTTP API,
 - [Security and limitations](#security-and-limitations)
 - [API documentation](#api-documentation)
 
-## Demo video
-
-A 3–5 minute walkthrough of the member dashboard, destinations, split rules, a completed salary split, and transaction receipts is documented in [docs/demo-video.md](docs/demo-video.md). The final recording is published as a GitHub Release asset, with an unlisted YouTube link when available.
 
 ## Implemented features
 
@@ -170,7 +167,7 @@ Copy `backend/.env.example` to the ignored `backend/.env` for local use. Never c
 | --- | --- | --- |
 | `PORT` | Host-dependent | HTTP port. Render supplies this automatically. |
 | `PAYSplit_DB` | Recommended on hosts | SQLite file path. Use persistent storage in production or on paid Render instances. |
-| `PAYSplit_PUBLIC_URL` | Yes for account emails | Public app origin used in confirmation and reset links, for example `https://your-app.onrender.com`. |
+| `PAYSplit_PUBLIC_URL` | Yes for account emails | Public app origin used in confirmation and reset links, for example `https://https://paysplit-project-1.onrender.com`. |
 | `AUTH_PROVIDER` | Yes | `local` for PaySplit Auth, or `supabase` for Supabase Auth. Defaults to `local`. |
 | `PAYSplit_LEGACY_DEMO` | Optional | Set to `1` only for compatibility tests that use the older demo/self-funding API. |
 
@@ -209,7 +206,7 @@ PaySplit uses the HTTPS API first when it detects Render or Vercel, because thos
 | --- | --- | --- |
 | `HEPAID_SECRET_KEY` | Yes | HePaid test secret key. |
 | `HEPAID_BASE_URL` | Yes | HePaid test API base URL. |
-| `HEPAID_CALLBACK_URL` | Yes for checkout | Deployed return URL, for example `https://your-app.onrender.com/pages/dashboard.html`. |
+| `HEPAID_CALLBACK_URL` | Yes for checkout | Deployed return URL, for example `https://https://paysplit-project-1.onrender.com/pages/dashboard.html`. |
 | `HEPAID_TEST_IDENTITY_TYPE` | Yes for test virtual accounts | Usually `Bvn`. Never use a real identity number. |
 | `HEPAID_TEST_IDENTITY_NUMBER` | Yes for test virtual accounts | Test-only BVN/NIN used for sandbox provisioning. |
 | `PAYMENT_PROVIDER` | Yes | Set to `hepaid` for checkout. |
@@ -378,7 +375,7 @@ SALARY_PROVIDER=hepaid
 PAYOUT_PROVIDER=hepaid
 HEPAID_SECRET_KEY=your-hepaid-test-secret
 HEPAID_BASE_URL=https://hepaid-be-dev-14573850302.europe-west1.run.app/v1
-HEPAID_CALLBACK_URL=https://your-app.onrender.com/pages/dashboard.html
+HEPAID_CALLBACK_URL=https://https://paysplit-project-1.onrender.com/pages/dashboard.html
 HEPAID_TEST_IDENTITY_TYPE=Bvn
 HEPAID_TEST_IDENTITY_NUMBER=22222222222
 ```
@@ -495,7 +492,7 @@ AUTH_PROVIDER=local
 PAYSplit_PUBLIC_URL=https://YOUR-RENDER-URL
 HEPAID_SECRET_KEY=your-hepaid-test-key
 HEPAID_BASE_URL=https://hepaid-be-dev-14573850302.europe-west1.run.app/v1
-HEPAID_CALLBACK_URL=https://YOUR-RENDER-URL/pages/dashboard.html
+HEPAID_CALLBACK_URL=https://https://paysplit-project-1.onrender.com/pages/dashboard.html
 HEPAID_TEST_IDENTITY_TYPE=Bvn
 HEPAID_TEST_IDENTITY_NUMBER=22222222222
 PAYMENT_PROVIDER=hepaid
@@ -520,7 +517,7 @@ Replace every placeholder. Do not set `PORT` unless Render asks you to; Render s
 Deploy, wait for the build and start logs to succeed, then open:
 
 ```text
-https://YOUR-RENDER-URL/api/health
+https://https://paysplit-project-1.onrender.com/api/health
 ```
 
 A configured sandbox deployment should resemble:
