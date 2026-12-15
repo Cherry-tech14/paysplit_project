@@ -6,6 +6,9 @@ The repository contains the member workspace, administrator workspace, HTTP API,
 
 > This project is configured for sandbox/demo use. HePaid, Paystack, Didit, Supabase, and ZeptoMail settings are test credentials unless you deliberately replace them with production credentials and complete the provider's production review.
 
+> [Note]
+> **A free Render deployment is demo-only. Its filesystem is ephemeral, so the SQLite database and all accounts, rules, transactions, and KYC records may reset after a restart, redeploy, or idle spin-down.** For durable data, use a paid Render instance with a persistent disk, a container host with a persistent volume, or a VM with durable storage.
+
 ## Contents
 
 - [Implemented features](#implemented-features)
@@ -455,7 +458,7 @@ python3 -m backend.app.tasks.scheduled_splits --pending
 
 ## Deploy to Render
 
-Render is the reference deployment target because it can run the Python server and attach a persistent disk. A free Render web service can run the app, but **free services do not offer a persistent disk**. Their filesystem is temporary, so accounts and transactions can disappear after a restart, redeploy, or idle spin-down.
+Render is the reference deployment target because it can run the Python server and attach a persistent disk. **The free Render plan is suitable for a demo only.** Free services cannot attach a persistent disk: their filesystem is temporary, so the database and all account, split-rule, transaction, and KYC data may reset after a restart, redeploy, or idle spin-down. Do not use a free Render deployment as the system of record for real users or money.
 
 ### 1. Push the repository
 
@@ -542,9 +545,17 @@ If `providerMode` says `demo`, the provider environment variables were not loade
 
 The disk option is not shown on free instances. Do not use a path inside the temporary source checkout if you need data to survive redeploys.
 
-#### Free Render instance
+#### Free Render instance (demo only)
 
-The app will run, but data is ephemeral. Use it only for demos and repeatable test accounts. For durable project data, upgrade to an instance with a disk, use a host with persistent storage, or migrate the database layer before production.
+**The app will run on the free plan, but persistence is not guaranteed. Data may reset without warning.** The database, registered users, sessions, split rules, balances, transaction history, KYC records, and administrator account can all disappear after a restart, redeploy, or idle spin-down. Treat every free deployment as disposable and use it only for demos, screenshots, or repeatable test accounts.
+
+For a stable submission or any deployment where data must survive, choose one of these instead:
+
+- A paid Render instance with a disk mounted at `/var/data` and `PAYSplit_DB=/var/data/paysplit.sqlite3`.
+- A container host with a persistent volume, such as Railway with a volume mounted at `/data` and `PAYSplit_DB=/data/paysplit.sqlite3`.
+- A small VM with durable block storage, such as an Oracle Cloud Always Free VM, with the SQLite file stored outside the application checkout.
+
+Verify persistence before creating important test data by recording a new account or transaction, restarting or redeploying the service, and confirming that the record still exists.
 
 Vercel is not a drop-in replacement for this SQLite-backed service because serverless invocations do not provide durable local filesystem storage. A Render service with a disk, a VM, or another persistent container host is a better fit for the current architecture.
 
