@@ -13,6 +13,7 @@ The repository contains the member workspace, administrator workspace, HTTP API,
 
 - [Implemented features](#implemented-features)
 - [Architecture](#architecture)
+- [Tool choices](TOOL_CHOICES.md)
 - [Project structure](#project-structure)
 - [Run locally](#run-locally)
 - [Environment variables](#environment-variables)
@@ -114,6 +115,7 @@ frontend/
 docs/
   prd-v1.2-coverage.md      requirement-to-implementation matrix
 openapi.yaml                API contract
+TOOL_CHOICES.md             tool, provider, platform, and framework rationale
 README.md                   setup, operation, testing, and deployment guide
 ```
 
